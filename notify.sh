@@ -77,7 +77,7 @@ STILL_MET=$3
 VALUE=$4
 
 case "$TYPE" in
-    DOWN) label="DOWN"; detail="no data for $VALUE minutes" ;;
+    DOWN) label="DOWN"; detail="down for $VALUE minutes" ;;
     CPU_USAGE) label="CPU usage"; detail="$VALUE%" ;;
     CPU_IOWAIT) label="CPU iowait"; detail="$VALUE%" ;;
     CPU_STEAL) label="CPU steal"; detail="$VALUE%" ;;
