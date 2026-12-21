@@ -622,6 +622,15 @@ start:
     }
 }
 
+// The strings sent by an agent end up in the web interface: never trust their length or content
+void sanitize_agent_string(char *str, uint8 *len, uint8 max_len) {
+    if (*len > max_len)
+        *len = max_len;
+    for (uint8 i = 0; i < *len; ++i)
+        if ((uint8)str[i] < 0x20 || (uint8)str[i] > 0x7e || strchr("<>&\"'`\\", str[i]))
+            str[i] = '?';
+}
+
 #define CHECK_IF_PERCENTAGE_TOO_BIG(name) name##_before_decimal > 100 || (name##_before_decimal == 100 && name##_after_decimal) || name##_after_decimal > 99
 
 /*
@@ -742,7 +751,7 @@ int main(int argc, char **argv) {
             monitor_details_t *monitor;
             if (ptr_header->token[32] || !(monitor = get_monitor_details_by_private(ptr_header->token)))
                 goto cont;
-            if (ptr_header->version == 1) {
+            if (ptr_header->version == 1 && ptr_header->stats_count) {
                 expected_len = sizeof(net_header_t);
                 if (ptr_header->includes_details)
                     expected_len += sizeof(details_t);
@@ -789,6 +798,8 @@ int main(int argc, char **argv) {
                 if (ptr_header->includes_details) {
                     monitor->was_online = true;
                     memcpy(&monitor->details, http_buf + body + sizeof(net_header_t), sizeof(details_t));
+                    sanitize_agent_string(monitor->details.linux_version, &monitor->details.linux_version_len, sizeof(monitor->details.linux_version));
+                    sanitize_agent_string(monitor->details.cpu_model, &monitor->details.cpu_model_len, sizeof(monitor->details.cpu_model));
                     memcpy(&monitor->stats, ptr_stats + ptr_header->stats_count - 1, sizeof(stats_t));
                     if (ptr_stats[ptr_header->stats_count - 1].time - last_time > (uint32)min(CONFIG_MEASURE_EVERY_N_SECONDS * 1.2, CONFIG_MEASURE_EVERY_N_SECONDS + 1))
                         monitor->time_diff = (CONFIG_MEASURE_EVERY_N_SECONDS + 1);

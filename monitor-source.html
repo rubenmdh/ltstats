@@ -49,6 +49,8 @@ var formatUptime = seconds => `${Math.floor(seconds / (3600 * 24))}d ${Math.floo
 
 var $ = id => document.getElementById(id);
 
+var esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+
 function merge(a, b) {
   for (key of Object.keys(b)) {
     if (a[key] === undefined)
@@ -163,7 +165,7 @@ function fetchData() {
             detailsHTML += allTime('traffic', data.traffic, 'RX', 'TX');
         if (data.io)
             detailsHTML += allTime('IO', data.io, 'Read', 'Written');
-        $('title').innerHTML = title;
+        $('title').textContent = title;
         document.title = title;
         if (data.details.length === 2) {
             $('top').setAttribute('class', 'offline');
@@ -172,11 +174,11 @@ function fetchData() {
             var [, kernel, cpu, cores, uptime,,,, ram,, swap,, disk] = data.details;
             $('offline-text').innerHTML = '';
             if (kernel !== -1)
-                detailsHTML += item('Kernel', kernel);
+                detailsHTML += item('Kernel', esc(kernel));
             if (cores !== -1)
-                detailsHTML += item(`${cores} core${cores === 1 ? '' : 's'}`, cpu !== -1 ? `<span style="font-size:.7rem">${cpu}</span>` : '');
+                detailsHTML += item(`${cores} core${cores === 1 ? '' : 's'}`, cpu !== -1 ? `<span style="font-size:.7rem">${esc(cpu)}</span>` : '');
             else if (cpu !== -1)
-                detailsHTML += item(`? core(s)`, `<span style="font-size:.7rem">${cpu}</span>`);
+                detailsHTML += item(`? core(s)`, `<span style="font-size:.7rem">${esc(cpu)}</span>`);
             if (uptime !== -1)
                 detailsHTML += item('Uptime', formatUptime(uptime));
             if (ram !== -1 || swap !== -1 || disk !== -1) {

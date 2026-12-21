@@ -3,6 +3,8 @@ var data, original, editing;
 
 var $ = id => document.getElementById(id);
 
+var esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+
 var hex = d => d.map(b => b.toString(16).padStart(2, '0')).join('');
 
 async function hash(str) {
@@ -150,14 +152,14 @@ function refreshMonitors() {
     var tbody = $('monitors').querySelector('tbody');
     tbody.innerHTML = '';
     for (var [token, monitor] of Object.entries(data.monitors).reverse())
-        tbody.insertRow().innerHTML = `<td><a href="/monitor/${token}">${monitor[1]}</a></td><td>${monitor[2] ? 'Yes' : 'No'}</td><td><button onclick="editMonitor('${token}');">Edit</button><button onclick="copy('${token}');">Copy command</button><button onclick="deleteMonitor('${token}');">Delete</button><button onclick="showAddToPageModal('${token}');">Add to status page</button></td>`;
+        tbody.insertRow().innerHTML = `<td><a href="/monitor/${token}">${esc(monitor[1])}</a></td><td>${monitor[2] ? 'Yes' : 'No'}</td><td><button onclick="editMonitor('${token}');">Edit</button><button onclick="copy('${token}');">Copy command</button><button onclick="deleteMonitor('${token}');">Delete</button><button onclick="showAddToPageModal('${token}');">Add to status page</button></td>`;
 }
 
 function refreshPages() {
     var tbody = $('pages').querySelector('tbody');
     tbody.innerHTML = '';
     for (var [path, page] of Object.entries(data.pages))
-        tbody.insertRow().innerHTML = `<td><a href="/${path}">${page[0]}</a></td><td><a style="font-weight:normal" href="/${path === 'main' ? '' : path}">https://${window.location.host}${path === 'main' ? '' : `/${path}`}</a>${path === 'main' ? '<span style="user-select:none"> (when not logged in)</span>' : ''}</td><td>${page[1] ? 'Yes' : 'No'}</td><td>${page[2].length}</td><td><button onclick="editPage('${path}');">Edit</button>${path === 'main' ? '' : `<button onclick="deletePage('${path}');">Delete</button>`}</td>`;
+        tbody.insertRow().innerHTML = `<td><a href="/${esc(path)}">${esc(page[0])}</a></td><td><a style="font-weight:normal" href="/${path === 'main' ? '' : path}">https://${window.location.host}${path === 'main' ? '' : `/${path}`}</a>${path === 'main' ? '<span style="user-select:none"> (when not logged in)</span>' : ''}</td><td>${page[1] ? 'Yes' : 'No'}</td><td>${page[2].length}</td><td><button onclick="editPage('${esc(path)}');">Edit</button>${path === 'main' ? '' : `<button onclick="deletePage('${esc(path)}');">Delete</button>`}</td>`;
 }
 
 function editMonitor(token = null) {
@@ -300,7 +302,7 @@ function populatePageMonitors(selected = []) {
     div.innerHTML = '';
     for (var [token, monitor] of Object.entries(data.monitors || {})) {
         var item = document.createElement('div');
-        item.innerHTML = `<label><input type="checkbox" value="${token}" ${selected.includes(token) ? 'checked' : ''}> ${monitor[1]}</label>`;
+        item.innerHTML = `<label><input type="checkbox" value="${token}" ${selected.includes(token) ? 'checked' : ''}> ${esc(monitor[1])}</label>`;
         div.appendChild(item);
     }
 }

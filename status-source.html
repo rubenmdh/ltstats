@@ -64,6 +64,8 @@ var formatUptime = seconds => `${Math.floor(seconds / (3600 * 24))}d ${Math.floo
 
 var $ = id => document.getElementById(id);
 
+var esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+
 function getColor(value, type) {
     switch (type) {
         case 'steal':
@@ -97,7 +99,7 @@ function fetchData() {
     .then(data => {
         monitors = data.monitors;
         hide();
-        $('title').innerHTML = `<span class="hide-mobile">Monitoring dashboard - </span>${data.name}`;
+        $('title').innerHTML = `<span class="hide-mobile">Monitoring dashboard - </span>${esc(data.name)}`;
         document.title = `Monitoring dashboard - ${data.name}`;
         var traffic = '<span style="user-select:none">&nbsp;</span>';
         if (data.traffic[0] !== 0 || data.traffic[1] !== 0)
@@ -155,9 +157,9 @@ function tableRow(format, data) {
 var percent = d => d.toFixed(2) + '%';
 
 var monitorInnerHTML = monitor => tableRow([
-    `<a href="/monitor/${monitor.at(-1)}"><span class="status-dot"></span>${monitor[0]}</a>`,
-    1,
-    2,
+    `<a href="/monitor/${monitor.at(-1)}"><span class="status-dot"></span>${esc(monitor[0])}</a>`,
+    [1, esc],
+    [2, esc],
     3,
     [4, formatUptime],
     [5, percent, true],
@@ -176,7 +178,7 @@ var monitorInnerHTML = monitor => tableRow([
 ], monitor);
 
 var offlineString = seconds => seconds === null ? 'Offline' : (seconds < 3600 ? `Offline for ${Math.floor(seconds / 60)} minutes` : `Offline for ${Math.floor(seconds / 3600)} hours, ${Math.floor((seconds % 3600) / 60)} minutes`);
-var monitorOfflineInnerHTML = monitor => `<td class="offline"><a href="/monitor/${monitor[2]}"><span class="status-dot"></span>${monitor[0]}</td><td style="width:100%" colspan="17" class="offline">${offlineString(monitor[1])}</a></td>`;
+var monitorOfflineInnerHTML = monitor => `<td class="offline"><a href="/monitor/${monitor[2]}"><span class="status-dot"></span>${esc(monitor[0])}</td><td style="width:100%" colspan="17" class="offline">${offlineString(monitor[1])}</a></td>`;
 
 function calculateTotals() {
     if (monitors.length === 1 || window.matchMedia('(max-width:44rem)').matches)
