@@ -1,0 +1,53 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zig
+        run: |
+          curl -sSfLo zig.tar.xz https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  zig.tar.xz" | sha256sum -c
+          tar xf zig.tar.xz
+          echo "$PWD/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
+      - name: Build all architectures
+        run: ./build.sh
+      - name: Assemble release files
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) VERSION=$GITHUB_REF_NAME ;; *) VERSION=dev ;; esac
+          ./release.sh "$VERSION" "$GITHUB_REPOSITORY"
+      - name: Test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user shellcheck
+          shellcheck -S warning build.sh release.sh docker-start.sh dist/release/*.sh
+          sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
+          python3 tests/run.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ltstats
+          path: dist/release
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ltstats
+          path: release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --generate-notes

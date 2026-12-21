@@ -1,66 +1,20 @@
-# LTstats server docker image. NOT recommended!
-
+# LTstats server image. Build the release files first:
+#   ./build.sh && ./release.sh dev && docker build -t ltstats .
 FROM debian:trixie-slim
 
-RUN apt update && \
-    apt upgrade -y && \
-    apt install -y msmtp curl ca-certificates && \
-    apt clean && \
-    rm -rf /var/lib/apt/lists/* && \
-    mkdir /storage /status && \
-    curl https://ltstats.de/v1.3/ltstats_server_docker -o /bin/ltstats_server && \
-    chmod +x /bin/ltstats_server && \
-    curl https://ltstats.de/v1.3/admin.html -o /storage/admin.html && \
-    curl https://ltstats.de/v1.3/monitor.html -o /storage/monitor.html && \
-    curl https://ltstats.de/v1.3/status.html -o /storage/status.html && \
-    curl https://ltstats.de/v1.3/msmtp-hook-docker.sh -o /storage/hook.sh && \
-    cat > /start.sh << 'EOF'
-#!/bin/bash
-cat > /status/msmtprc << EOC
-defaults
-auth on
-tls on
-tls_trust_file /etc/ssl/certs/ca-certificates.crt
-account default
-host $SMTP_HOST
-port $SMTP_PORT
-tls on
-tls_starttls off
-auth plain
-user $SMTP_USER
-from $SMTP_USER
-password "$SMTP_PASSWORD"
-EOC
-chmod 600 /status/msmtprc
-if [ -f /status/version ]; then
-    if [ "$(cat /status/version)" != "1.3" ]; then
-        echo 1.3 > /status/version
-        : # handle conversions
-    fi
-else
-    echo 1.3 > /status/version
-fi
-if [ ! -f /status/data.json ]; then
-    echo "{\"time\":$(date +%s),\"hash\":\"$(printf admin | sha256sum | sed -E 's/\s+-//')\",\"monitors\":{},\"pages\":{\"main\":[\"Main page\",true,[]]},\"hide\":[],\"notifications\":{\"every\":60,\"exec\":[\"/bin/bash\",\"/status/msmtp.sh\",\"NAME\",\"TYPE\",\"STILL_MET\"],\"sample\":30},\"copy\":\"curl -s https://ltstats.de/v1.3/systemd:agent | tee install.sh | sha256sum -c <(echo 123bdcc123d39dfe915eb3ed9223ea75c845a8bef5c79b994f4b2de20530085c -) && bash install.sh DOMAIN TOKEN ntp ADDITIONAL_PATHS # NAME\"}" > /status/data.json
-fi
-if [ ! -e /status/status.html ]; then
-    ln -s /storage/status.html /status/status.html
-fi
-if [ ! -e /status/monitor.html ]; then
-    ln -s /storage/monitor.html /status/monitor.html
-fi
-if [ ! -e /status/admin.html ]; then
-    ln -s /storage/admin.html /status/admin.html
-fi
-if [ ! -e /status/hook.sh ]; then
-    ln -s /storage/hook.sh /status/msmtp.sh
-fi
-exec /bin/ltstats_server /status 128 8080
-EOF
-RUN chmod +x /start.sh
+ARG TARGETARCH
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends msmtp curl ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY dist/release/ /release/
+COPY docker-start.sh /start.sh
+
+RUN case "$TARGETARCH" in amd64) a=x86_64 ;; 386) a=i686 ;; arm) a=armhf ;; *) a="$TARGETARCH" ;; esac && \
+    install -m 755 "/release/ltstats_server_docker_$a" /bin/ltstats_server && \
+    chmod 755 /start.sh && mkdir /status
 
 VOLUME ["/status"]
-
 EXPOSE 8080
-
 ENTRYPOINT ["/start.sh"]

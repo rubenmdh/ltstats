@@ -9,8 +9,8 @@
 
 DIR=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 CONF="$DIR/notify.conf"
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
+TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
 SMTP_SENDTO=${SMTP_SENDTO:-}
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"

@@ -1,0 +1,116 @@
+# Shared by the install and update scripts, inlined into them by release.sh
+VERSION='@VERSION@'
+REPO='@REPO@'
+BASE_URL=${LTSTATS_BASE_URL:-https://github.com/$REPO/releases/download/$VERSION}
+CHECKSUMS='
+@CHECKSUMS@
+'
+
+die() {
+    echo "$*" >&2
+    exit 1
+}
+
+need_root() {
+    [ "$(id -u)" = 0 ] || die "This script needs to be run as root."
+}
+
+arch() {
+    case "$(uname -m)" in
+        x86_64|amd64) echo x86_64 ;;
+        i?86) echo i686 ;;
+        aarch64|arm64) echo arm64 ;;
+        armv6l|armv7l|armv8l) echo armhf ;;
+        riscv64) echo riscv64 ;;
+        *) die "Unsupported architecture: $(uname -m)" ;;
+    esac
+}
+
+checksum() { # NAME
+    echo "$CHECKSUMS" | awk -v name="$1" '$2 == name { print $1 }'
+}
+
+matches() { # FILE NAME
+    [ -e "$1" ] && [ "$(sha256sum "$1" | cut -d ' ' -f 1)" = "$(checksum "$2")" ]
+}
+
+# Downloads a release file, verifies it and only then puts it in place
+download() { # NAME DESTINATION MODE
+    local tmp
+    [ -n "$(checksum "$1")" ] || die "No checksum known for $1."
+    tmp=$(mktemp)
+    if command -v curl > /dev/null; then
+        curl -fsSL "$BASE_URL/$1" -o "$tmp" || die "Downloading $1 failed."
+    else
+        wget -q "$BASE_URL/$1" -O "$tmp" || die "Downloading $1 failed (install curl or wget)."
+    fi
+    matches "$tmp" "$1" || die "Checksum mismatch for $1."
+    install -m "$3" "$tmp" "$2"
+    rm -f "$tmp"
+}
+
+create_user() {
+    id ltstats > /dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin ltstats || die "Creating the ltstats user failed."
+}
+
+# The agent and server need an accurate clock: use the distribution's NTP client
+ensure_time_sync() {
+    if systemctl is-active --quiet systemd-timesyncd || systemctl is-active --quiet chrony || systemctl is-active --quiet chronyd || systemctl is-active --quiet ntp || systemctl is-active --quiet ntpd || systemctl is-active --quiet ntpsec; then
+        return
+    fi
+    timedatectl set-ntp true 2> /dev/null || echo "WARNING: no NTP client is running, please install chrony or systemd-timesyncd."
+}
+
+remove_old_ntp_client() {
+    [ -e /etc/systemd/system/ltstats_ntp.service ] || return 0
+    systemctl disable --now ltstats_ntp 2> /dev/null
+    rm -f /etc/systemd/system/ltstats_ntp.service /bin/ltstats_ntp
+    systemctl daemon-reload
+    ensure_time_sync
+}
+
+hardening() {
+    cat << 'EOF'
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+UMask=0077
+EOF
+}
+
+write_server_unit() { # DATA_PATH PORT
+    {
+        printf '[Unit]\nDescription=LTstats monitoring server\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\n'
+        printf 'ExecStart=/bin/ltstats_server "%s" 128 %s\nUser=ltstats\nReadWritePaths="%s"\n' "$1" "$2" "$1"
+        hardening
+        printf '\n[Install]\nWantedBy=multi-user.target\n'
+    } > /etc/systemd/system/ltstats_server.service
+    systemctl daemon-reload
+}
+
+write_agent_unit() { # DOMAIN PATHS
+    {
+        printf '[Unit]\nDescription=LTstats monitoring agent\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\n'
+        printf 'ExecStart=/bin/ltstats_agent %s /etc/monitoring_token%s\nUser=ltstats\nProtectHome=read-only\n' "$1" "${2:+ $2}"
+        hardening
+        printf '\n[Install]\nWantedBy=multi-user.target\n'
+    } > /etc/systemd/system/ltstats_agent.service
+    systemctl daemon-reload
+}
