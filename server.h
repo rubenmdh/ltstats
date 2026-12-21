@@ -75,6 +75,8 @@ typedef struct {
     uint64 tx_total;
     uint64 sectors_read_total;
     uint64 sectors_written_total;
+    uint64 samples; // number of datapoints in the file, for the uptime percentage
+    uint32 first_time;
     bool public;
 } monitor_details_t;
 

@@ -290,13 +290,32 @@ json_object *get_monitor_details_json(monitor_details_t *monitor, json_object *m
 
 #define SHOULD_SHOW(i) (admin || monitor->public || !should_hide[i])
 
-void api_page_add_element(json_object *response_monitors, uint64 *rx, uint64 *tx, json_object *monitor_name, json_object *public_id, const char *public_id_str, uint32 now, int32 id, bool admin) {
+// Share of the minutes since the first datapoint for which there is data, in percent
+double availability(uint64 samples, uint32 first_time, uint32 end) {
+    if (!samples || end < first_time)
+        return 0.0;
+    double expected = (double)(end - first_time) / CONFIG_MEASURE_EVERY_N_SECONDS + 1.0;
+    return samples >= expected ? 100.0 : 100.0 * samples / expected;
+}
+
+json_object *get_uptime_json(monitor_details_t *monitor, uint32 now) {
+    json_object *ret = json_object_new_array();
+    if (ret) {
+        json_object_array_add(ret, json_object_new_double(availability(monitor->samples, monitor->first_time, now - CONFIG_MEASURE_EVERY_N_SECONDS)));
+        json_object_array_add(ret, json_object_new_uint64(monitor->first_time));
+    }
+    return ret;
+}
+
+void api_page_add_element(json_object *response_monitors, json_object *uptimes, uint64 *rx, uint64 *tx, json_object *monitor_name, json_object *public_id, const char *public_id_str, uint32 now, int32 id, bool admin) {
     monitor_details_t *monitor = id == -1 ? get_monitor_details_by_public(public_id_str) : &details[id];
     json_object *monitor_data = get_monitor_details_json(monitor, monitor_name, now, admin);
     if (!monitor_data)
         return;
     json_object_array_add(monitor_data, public_id);
     json_object_array_add(response_monitors, monitor_data);
+    if (monitor->samples && SHOULD_SHOW(SHOULD_HIDE_UPTIME))
+        json_object_object_add(uptimes, public_id_str, get_uptime_json(monitor, now));
     if (SHOULD_SHOW(SHOULD_HIDE_TOTAL_TRAFFIC)) {
         *rx += monitor->rx_total;
         *tx += monitor->tx_total;
@@ -318,10 +337,10 @@ Output json:
 */
 
 void api_page(void) {
-    json_object *page_name, *page_monitors, *response, *response_monitors, *traffic;
+    json_object *page_name, *page_monitors, *response, *response_monitors, *traffic, *uptimes;
     bool admin = is_logged_in();
     uint8 state = get_page_from_buf(strlen("GET /api/page/"), &page_name, &page_monitors, admin);
-    if (state == PAGE_ERROR || state == PAGE_PERMISSION_ERROR || !(response = json_object_new_object()) || !(response_monitors = json_object_new_array()) || !(traffic = json_object_new_array()) || json_object_object_add(response, "name", page_name) || json_object_object_add(response, "monitors", response_monitors) || json_object_object_add(response, "traffic", traffic))
+    if (state == PAGE_ERROR || state == PAGE_PERMISSION_ERROR || !(response = json_object_new_object()) || !(response_monitors = json_object_new_array()) || !(traffic = json_object_new_array()) || json_object_object_add(response, "name", page_name) || json_object_object_add(response, "monitors", response_monitors) || json_object_object_add(response, "traffic", traffic) || !(uptimes = json_object_new_object()) || json_object_object_add(response, "uptime", uptimes))
         return;
     uint32 now = time(NULL);
     uint64 rx = 0, tx = 0;
@@ -333,7 +352,7 @@ void api_page(void) {
                 !json_object_object_get_ex(monitors, public_id_str, &monitor_info) ||
                 !(monitor_name = json_object_array_get_idx(monitor_info, 1)) || !json_object_is_type(monitor_name, json_type_string))
                 continue;
-            api_page_add_element(response_monitors, &rx, &tx, monitor_name, public_id, public_id_str, now, -1, admin);
+            api_page_add_element(response_monitors, uptimes, &rx, &tx, monitor_name, public_id, public_id_str, now, -1, admin);
         }
     else if (state == PAGE_SHOW_ALL) {
 #pragma GCC diagnostic push
@@ -345,7 +364,7 @@ void api_page(void) {
                 ++pos;
                 continue;
             }
-            api_page_add_element(response_monitors, &rx, &tx, monitor_name, public_id, public_id_str, now, (int32)pos, admin);
+            api_page_add_element(response_monitors, uptimes, &rx, &tx, monitor_name, public_id, public_id_str, now, (int32)pos, admin);
             ++pos;
         }
     }
@@ -356,7 +375,10 @@ void api_page(void) {
 }
 
 /*
-/api/data/{PUBLIC_ID}/{PERIOD}/{BACK}
+/api/data/{PUBLIC_ID}/{PERIOD}/{BACK}[/max]
+
+With /max, every element of data is the peak of its time span instead of the average.
+Additionally "availability" (percentage of the minutes in the timespan with data) and "uptime" ([percentage since the first datapoint, time of the first datapoint]) are sent, unless the uptime is hidden.
 
 {PERIOD} is either 6h, 12h, 3d, 7d, 14d, 28d, 3m, 6m, 1y, 2y
 {BACK} is a positive (or 0) integer that indicated how many periods it should go back, i.e. when BACK=0 and PERIOD=6h, the last 6 hours will be sent, when BACK=1 and PERIOD=6h the 6 hours before that, and so forth.
@@ -431,7 +453,8 @@ void api_data(void) {
     else
         return;
     uint32 elements = period_to_elements(period), back, now = time(NULL);
-    if (!elements || (back = (uint32)strtoul(period + (period[2] ? 4 : 3), NULL, 10)) > MAX_BACK ||
+    char *back_end = NULL;
+    if (!elements || (back = (uint32)strtoul(period + (period[2] ? 4 : 3), &back_end, 10)) > MAX_BACK ||
         !(response = json_object_new_object()) ||
         !(details_json = json_object_new_array()) ||
         !(max_json = json_object_new_array()) ||
@@ -447,6 +470,10 @@ void api_data(void) {
         json_object_object_add(response, "hidden", hidden_json) ||
         json_object_object_add(response, "notes", notes))
         return;
+    bool peaks = back_end && !memcmp(back_end, SLEN("/max"));
+    double bucket_max[6] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+    uint64 bucket_max_uint[4] = { 0, 0, 0, 0 };
+    uint32 first_in_window = 0;
     uint32 file_len = fd_size(monitor->fd), total_elements = file_len / sizeof(stats_t), go_back_n_elements = elements * (back + 1), pos = 0, average_over_n_elements = elements / 360,
            count_for_avg = 0,
            count_for_datapoint_avg = 0,
@@ -486,7 +513,11 @@ void api_data(void) {
                     max[i] = data[i];
                 sum_for_avg[i] += data[i];
                 sum_for_datapoint_avg[i] += data[i];
+                if (data[i] > bucket_max[i])
+                    bucket_max[i] = data[i];
             }
+            if (!first_in_window)
+                first_in_window = element->time;
             total_uint[0] += element->rx_bytes, total_uint[1] += element->tx_bytes, total_uint[2] += element->read_sectors * SECTOR_SIZE, total_uint[3] += element->written_sectors * SECTOR_SIZE;
             uint64 data_uint[4] = { element->rx_bytes / time_diff, element->tx_bytes / time_diff, SECTOR_SIZE * (element->read_sectors / time_diff), SECTOR_SIZE * (element->written_sectors / time_diff) };
             for (uint8 i = 0; i < 4; ++i) {
@@ -494,6 +525,8 @@ void api_data(void) {
                     max_uint[i] = data_uint[i];
                 sum_for_avg_uint[i] += data_uint[i];
                 sum_for_datapoint_avg_uint[i] += data_uint[i];
+                if (data_uint[i] > bucket_max_uint[i])
+                    bucket_max_uint[i] = data_uint[i];
             }
             ++count_for_avg, ++count_for_datapoint_avg;
             sum_for_datapoint_avg_uint[4] += element->time;
@@ -501,7 +534,7 @@ void api_data(void) {
             if (count_for_datapoint_avg == average_over_n_elements || save_because_downtime) {
                 json_object *data_element;
                 if ((data_element = json_object_new_array())) {
-                    ADD_DATA(data_element, sum_for_datapoint_avg[i] / count_for_datapoint_avg, sum_for_datapoint_avg_uint[i] / count_for_datapoint_avg);
+                    ADD_DATA(data_element, peaks ? bucket_max[i] : sum_for_datapoint_avg[i] / count_for_datapoint_avg, peaks ? bucket_max_uint[i] : sum_for_datapoint_avg_uint[i] / count_for_datapoint_avg);
                     char buf[16];
                     uint64 time = sum_for_datapoint_avg_uint[4] / count_for_datapoint_avg;
                     buf[itoa(time, buf)] = '\0';
@@ -509,6 +542,8 @@ void api_data(void) {
                 }
                 memset(sum_for_datapoint_avg, 0, sizeof(sum_for_datapoint_avg));
                 memset(sum_for_datapoint_avg_uint, 0, sizeof(sum_for_datapoint_avg_uint));
+                memset(bucket_max, 0, sizeof(bucket_max));
+                memset(bucket_max_uint, 0, sizeof(bucket_max_uint));
                 count_for_datapoint_avg = 0;
                 if (++count_of_datapoints == 400)
                     break;
@@ -518,12 +553,16 @@ void api_data(void) {
     if (count_for_datapoint_avg) { // if this is the case it didn't break before because the count was 400, so no check necessary
         json_object *data_element;
         if ((data_element = json_object_new_array())) {
-            ADD_DATA(data_element, sum_for_datapoint_avg[i] / count_for_datapoint_avg, sum_for_datapoint_avg_uint[i] / count_for_datapoint_avg);
+            ADD_DATA(data_element, peaks ? bucket_max[i] : sum_for_datapoint_avg[i] / count_for_datapoint_avg, peaks ? bucket_max_uint[i] : sum_for_datapoint_avg_uint[i] / count_for_datapoint_avg);
             char buf[16];
             uint64 time = sum_for_datapoint_avg_uint[4] / count_for_datapoint_avg;
             buf[itoa(time, buf)] = '\0';
             json_object_object_add(data_json, buf, data_element);
         }
+    }
+    if (monitor->samples && SHOULD_SHOW(SHOULD_HIDE_UPTIME)) {
+        json_object_object_add(response, "availability", json_object_new_double(availability(count_for_avg, first_in_window, back ? last_time : now - CONFIG_MEASURE_EVERY_N_SECONDS)));
+        json_object_object_add(response, "uptime", get_uptime_json(monitor, now));
     }
     ADD_DATA(max_json, max[i], max_uint[i]);
     if (count_for_avg) {

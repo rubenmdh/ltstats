@@ -105,6 +105,7 @@ json_object *load_json_file(char *name) {
 
 void load_totals(monitor_details_t *monitor) { // http_buf is used even though this is no HTTP, but this isn't problematic
     monitor->rx_total = monitor->tx_total = monitor->sectors_read_total = monitor->sectors_written_total = 0;
+    monitor->samples = monitor->first_time = 0;
     uint32 file_len = fd_size(monitor->fd), pos = 0;
     int32 read_len;
     if (!file_len) // problematic in case fstat failed, but not much else to do here...
@@ -114,6 +115,8 @@ void load_totals(monitor_details_t *monitor) { // http_buf is used even though t
         pos += count * sizeof(stats_t);
         for (uint16 i = 0; i < count; ++i) {
             stats_t *element = (stats_t *)http_buf + i;
+            if (!monitor->samples++)
+                monitor->first_time = element->time;
             monitor->rx_total += element->rx_bytes;
             monitor->tx_total += element->tx_bytes;
             monitor->sectors_read_total += element->read_sectors;
@@ -248,6 +251,8 @@ bool parse_data_json(void) {
             new_details[current_details_pos].tx_total = tmp_monitor->tx_total;
             new_details[current_details_pos].sectors_read_total = tmp_monitor->sectors_read_total;
             new_details[current_details_pos].sectors_written_total = tmp_monitor->sectors_written_total;
+            new_details[current_details_pos].samples = tmp_monitor->samples;
+            new_details[current_details_pos].first_time = tmp_monitor->first_time;
             if (new_details[current_details_pos].was_online) {
                 new_details[current_details_pos].time_diff = tmp_monitor->time_diff;
                 memcpy(&new_details[current_details_pos].details, &tmp_monitor->details, sizeof(details_t));
@@ -875,6 +880,8 @@ int main(int argc, char **argv) {
                 } else
                     goto cont;
                 for (uint8 i = 0; i < ptr_header->stats_count; ++i) { // not done in the above loop because only now all data is validated and saved
+                    if (!monitor->samples++)
+                        monitor->first_time = ptr_stats[i].time;
                     monitor->rx_total += ptr_stats[i].rx_bytes;
                     monitor->tx_total += ptr_stats[i].tx_bytes;
                     monitor->sectors_read_total += ptr_stats[i].read_sectors;
