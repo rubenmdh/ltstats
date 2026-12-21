@@ -84,8 +84,8 @@ case "$TYPE" in
     RAM_USAGE) label="RAM usage"; detail="$VALUE%" ;;
     SWAP_USAGE) label="Swap usage"; detail="$VALUE%" ;;
     DISK_USAGE) label="Disk usage"; detail="$VALUE%" ;;
-    NET_RX) label="Network in"; detail="$VALUE B/s" ;;
-    NET_TX) label="Network out"; detail="$VALUE B/s" ;;
+    NET_RX) label="Network in"; detail="$VALUE bit/s" ;;
+    NET_TX) label="Network out"; detail="$VALUE bit/s" ;;
     DISK_READ) label="Disk read"; detail="$VALUE B/s" ;;
     DISK_WRITE) label="Disk write"; detail="$VALUE B/s" ;;
     *) label=$TYPE; detail=$VALUE ;;

@@ -77,6 +77,8 @@ typedef struct {
     uint64 sectors_written_total;
     uint64 samples; // number of datapoints in the file, for the uptime percentage
     uint32 first_time;
+    uint32 hide_mask; // SHOULD_HIDE_* bits that apply to visitors who are not logged in
+    uint32 share_mask; // SHARE_* bits: inventory sections visitors may see
     bool public;
 } monitor_details_t;
 
@@ -119,7 +121,17 @@ enum {
     SHOULD_HIDE_NET = 15,
     SHOULD_HIDE_IO = 16
 };
-bool should_hide[17];
+static const char *const hide_names[] = { "TOTAL_IO", "TOTAL_TRAFFIC", "KERNEL", "CPU_MODEL", "CPU_CORES", "UPTIME", "CPU_USAGE", "CPU_IOWAIT", "CPU_STEAL", "RAM_SIZE", "RAM_USAGE", "SWAP_SIZE", "SWAP_USAGE", "DISK_SIZE", "DISK_USAGE", "NET", "IO" };
+static const char *const share_names[] = { "SYSTEM", "SMART", "DISKS", "INTERFACES", "IPS", "SENSORS" };
+enum {
+    SHARE_SYSTEM = 1,
+    SHARE_SMART = 2,
+    SHARE_DISKS = 4,
+    SHARE_INTERFACES = 8,
+    SHARE_IPS = 16,
+    SHARE_SENSORS = 32
+};
+uint32 global_hide_mask;
 int client, status_page_fd, monitor_page_fd, admin_page_fd, favicon_ico_fd, apexcharts_fd;
 int32 len;
 

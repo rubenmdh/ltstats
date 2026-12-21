@@ -125,12 +125,6 @@ void load_totals(monitor_details_t *monitor) { // http_buf is used even though t
     }
 }
 
-#define HIDE_KEY_CASE(_str, _key) \
-    if (key_len == strlen(_str) && !memcmp(_str, key_str, strlen(_str))) { \
-        should_hide[_key] = true; \
-        continue; \
-    } else
-
 #define MONITORS_FOREACH \
     _Pragma("GCC diagnostic push") \
     _Pragma("GCC diagnostic ignored \"-Wpedantic\"") \
@@ -153,6 +147,21 @@ void load_totals(monitor_details_t *monitor) { // http_buf is used even though t
 
 static void alert_state_file(char name[40], const char *public_token);
 void load_alert_state(const char *public_token, void *state, size_t len);
+
+// Turns an array of names into a bit mask of their positions in names
+bool parse_name_list(json_object *array, const char *const *names, uint8 names_count, uint32 *mask) {
+    *mask = 0;
+    for (size_t i = 0, count = json_object_array_length(array); i < count; ++i) {
+        const char *str = json_object_get_string(json_object_array_get_idx(array, i));
+        uint8 y = 0;
+        while (y < names_count && (!str || strcmp(str, names[y])))
+            ++y;
+        if (y == names_count)
+            return false;
+        *mask |= 1u << y;
+    }
+    return true;
+}
 
 // if parse_data_json() returns false, you MAY NOT access data_json, monitors and status_pages. details and close_fds should be safe to access in any case.
 bool parse_data_json(void) {
@@ -201,33 +210,8 @@ bool parse_data_json(void) {
     if (!json_object_object_get_ex(data_json, "pages", &status_pages) || !json_object_is_type(status_pages, json_type_object) ||
         !json_object_object_get_ex(data_json, "hide", &tmp_json) || !json_object_is_type(tmp_json, json_type_array))
         return false;
-    memset(should_hide, 0, sizeof(should_hide));
-    uint8 len = json_object_array_length(tmp_json);
-    for (uint8 i = 0; i < len; ++i) {
-        json_object *key = json_object_array_get_idx(tmp_json, i);
-        const char *key_str;
-        uint8 key_len;
-        if (!key || !json_object_is_type(key, json_type_string) || !(key_len = json_object_get_string_len(key)) || !(key_str = json_object_get_string(key)))
-            return false;
-        HIDE_KEY_CASE("TOTAL_IO", SHOULD_HIDE_TOTAL_IO)
-        HIDE_KEY_CASE("TOTAL_TRAFFIC", SHOULD_HIDE_TOTAL_TRAFFIC)
-        HIDE_KEY_CASE("KERNEL", SHOULD_HIDE_KERNEL)
-        HIDE_KEY_CASE("CPU_MODEL", SHOULD_HIDE_CPU_MODEL)
-        HIDE_KEY_CASE("CPU_CORES", SHOULD_HIDE_CPU_CORES)
-        HIDE_KEY_CASE("UPTIME", SHOULD_HIDE_UPTIME)
-        HIDE_KEY_CASE("CPU_USAGE", SHOULD_HIDE_CPU_USAGE)
-        HIDE_KEY_CASE("CPU_IOWAIT", SHOULD_HIDE_CPU_IOWAIT)
-        HIDE_KEY_CASE("CPU_STEAL", SHOULD_HIDE_CPU_STEAL)
-        HIDE_KEY_CASE("RAM_SIZE", SHOULD_HIDE_RAM_SIZE)
-        HIDE_KEY_CASE("RAM_USAGE", SHOULD_HIDE_RAM_USAGE)
-        HIDE_KEY_CASE("SWAP_SIZE", SHOULD_HIDE_SWAP_SIZE)
-        HIDE_KEY_CASE("SWAP_USAGE", SHOULD_HIDE_SWAP_USAGE)
-        HIDE_KEY_CASE("DISK_SIZE", SHOULD_HIDE_DISK_SIZE)
-        HIDE_KEY_CASE("DISK_USAGE", SHOULD_HIDE_DISK_USAGE)
-        HIDE_KEY_CASE("NET", SHOULD_HIDE_NET)
-        HIDE_KEY_CASE("IO", SHOULD_HIDE_IO)
-        return false; // if none of the cases matches
-    }
+    if (!parse_name_list(tmp_json, hide_names, sizeof(hide_names) / sizeof(*hide_names), &global_hide_mask))
+        return false;
     monitor_details_t *new_details = NULL;
     if (new_details_count && !(new_details = malloc(new_details_count * sizeof(monitor_details_t))))
         return false;
@@ -243,6 +227,15 @@ bool parse_data_json(void) {
         memcpy(new_details[current_details_pos].token, token_str, 33); // also copy nullbyte
         memcpy(new_details[current_details_pos].public_token, key, 33); // also copy nullbyte
         new_details[current_details_pos].public = json_object_get_boolean(is_public);
+        // a monitor may have its own list of hidden values; otherwise public ones show everything and private ones follow the global list
+        json_object *own_list = json_object_array_get_idx(val, 6);
+        if (!own_list || !json_object_is_type(own_list, json_type_array) ||
+            !parse_name_list(own_list, hide_names, sizeof(hide_names) / sizeof(*hide_names), &new_details[current_details_pos].hide_mask))
+            new_details[current_details_pos].hide_mask = json_object_get_boolean(is_public) ? 0 : global_hide_mask;
+        new_details[current_details_pos].share_mask = 0;
+        own_list = json_object_array_get_idx(val, 7);
+        if (own_list && json_object_is_type(own_list, json_type_array))
+            parse_name_list(own_list, share_names, sizeof(share_names) / sizeof(*share_names), &new_details[current_details_pos].share_mask);
         monitor_details_t *tmp_monitor;
         if ((tmp_monitor = get_monitor_details_by_private(token_str))) {
             new_details[current_details_pos].fd = tmp_monitor->fd;
@@ -656,8 +649,8 @@ start:
                     double_totals[3] += TO_DOUBLE_FROM_TWO_UINTS(element->ram_usage);
                     double_totals[4] += TO_DOUBLE_FROM_TWO_UINTS(element->swap_usage);
                     double_totals[5] += TO_DOUBLE_FROM_TWO_UINTS(element->disk_usage);
-                    uint_totals[0] += element->rx_bytes / time_diff;
-                    uint_totals[1] += element->tx_bytes / time_diff;
+                    uint_totals[0] += 8 * element->rx_bytes / time_diff; // the network thresholds are in bits per second
+                    uint_totals[1] += 8 * element->tx_bytes / time_diff;
                     uint_totals[2] += (element->read_sectors * SECTOR_SIZE) / time_diff;
                     uint_totals[3] += (element->written_sectors * SECTOR_SIZE) / time_diff;
                 }

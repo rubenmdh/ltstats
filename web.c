@@ -239,7 +239,7 @@ enum {
     return PAGE_SUCCESS;
 }
 #define HANDLE_HIDE(type) \
-    if (!admin && !monitor->public && should_hide[SHOULD_HIDE_##type]) \
+    if (!admin && (monitor->hide_mask & (1u << SHOULD_HIDE_##type))) \
         json_object_array_add(monitor_data, minus_one); \
     else
 #define ADD_DOUBLE_FROM_TWO_UINTS(to, name) json_object_array_add(to, json_object_new_double(TO_DOUBLE_FROM_TWO_UINTS(monitor->stats.name)))
@@ -288,7 +288,7 @@ json_object *get_monitor_details_json(monitor_details_t *monitor, json_object *m
     return monitor_data;
 }
 
-#define SHOULD_SHOW(i) (admin || monitor->public || !should_hide[i])
+#define SHOULD_SHOW(i) (admin || !(monitor->hide_mask & (1u << (i))))
 
 // Share of the minutes since the first datapoint for which there is data, in percent
 double availability(uint64 samples, uint32 first_time, uint32 end) {
