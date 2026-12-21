@@ -1,388 +1,288 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Statistics</title><script src="/apexcharts.min.js"></script><style>a{text-decoration:none}a:hover{text-decoration:underline}.controls,button,h1,footer{user-select:none}button,h1 a{cursor:pointer;color:#ecf0f1;margin-right:.5rem}button,h1{background-color:#2c3e50}.chart,body{padding:15px}.chart,.item,pre{background-color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1)}.title,.value{font-weight:700}*{margin:0;padding:0;box-sizing:border-box;font-family:sans-serif}body{background-color:#ebebeb;color:#333}.dashboard{max-width:100%;margin:0 auto}.chart,.controls,h1{margin-bottom:15px}h1{color:#ecf0f1;padding:12px;font-size:1.5rem;border-radius:5px}h1 a:nth-of-type(2){float:right;margin-right:0}.controls{display:flex;flex-wrap:wrap;gap:5px;margin-top:1rem}button{border:none;padding:8px 12px;border-radius:5px;font-size:.9rem;transition:background-color .15s}button:hover{background-color:#34495e}button.active{background-color:#1c6bb8}button:disabled{opacity:.5;cursor:not-allowed}.navigation{margin-left:auto}.chart{border-radius:5px}#offline-text{margin-left:1rem;color:#f44336}.item,pre{padding:8px;border-radius:3px}.error,.offline .status-dot{background-color:#f44336}.title{margin-bottom:4px}.value{color:#00a0cc}.error{color:#fff;padding:10px;border-radius:5px;margin-bottom:15px}footer,footer a{text-align:center;margin-top:1rem;color:#999!important;font-size:.7rem;font-weight:400}footer a:hover{color:#666!important}@media (prefers-color-scheme:dark){body{background-color:#121212;color:#e0e0e0}.chart,.item,pre{background-color:#282828}button,h1{background-color:#233443}footer,footer a{color:#555!important}footer a:hover{color:#777!important}}.apexcharts-svg{padding-top:.25rem}.status-dot{display:inline-block;width:1rem;height:1rem;border-radius:50%;margin-left:1rem;background-color:#4caf50}.hidden,pre:empty{display:none}.container-div{display:grid;grid-template-columns:1fr auto;align-items:start}pre{width:fit-content;height:fit-content;position:relative}@supports (container-type:inline-size){.container{container-type:inline-size}@container (inline-size < 95rem){.container-div{grid-template-columns:1fr}pre{width:100%;margin-top:1rem}}}@supports not (container-type:inline-size){@media (aspect-ratio < 16/9){.container-div{grid-template-columns:1fr}pre{width:100%;margin-top:1rem}}}.container-content{display:flex;flex-direction:column;gap:10px;min-width:0}.row{display:grid;gap:10px;align-items:stretch}.row-small{grid-template-columns:repeat(auto-fill,minmax(min(100%,10.5rem),1fr))}.row-large{grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr))}</style></head><body><div class="dashboard"><h1 id="top" class="hidden"><a onclick="window.history.back();" title="Back">&larr;</a> <span id="title">Loading</span> <span class="status-dot"></span><span id="offline-text"></span><a href="/admin">Admin area</a></h1><div class="error" style="display:none">Fetching data failed!</div><div class="container"><div class="container-div"><div class="container-content"><div class="row row-small" id="details"></div><div class="row row-small" id="stats"></div><div class="row row-large" id="io-stats"></div></div><pre id="notes"></pre></div></div></div><div class="controls"><div><button data-period="6h" class="active">6 hours</button><button data-period="12h">12 hours</button><button data-period="24h">24 hours</button><button data-period="3d">3 days</button><button data-period="7d">7 days</button><button data-period="14d">14 days</button><button data-period="28d">28 days</button><button data-period="3m">3 months</button><button data-period="6m">6 months</button><button data-period="1y">1 year</button><button data-period="2y">2 years</button></div><div class="navigation"><button id="older">← Older</button><button id="newer" disabled>Newer →</button></div></div><div class="chart"><div id="percentChart"></div></div><div class="chart"><div id="networkChart"></div></div><div class="chart"><div id="diskChart"></div></div><script>
-var page = window.location.pathname.replace('/monitor/', '');
-if (page.endsWith('/'))
-    page = page.slice(0, -1);
-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Statistics</title>
+<script src="/apexcharts.min.js"></script>
+<style>
+:root { --bg: #ebebeb; --panel: #fff; --text: #333; --muted: #777; --line: #ddd; --head: #2c3e50; --track: #e4e4e4; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121212; --panel: #282828; --text: #e0e0e0; --muted: #888; --line: #3a3a3a; --head: #233443; --track: #3a3a3a; } }
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+body { background: var(--bg); color: var(--text); padding: 15px; }
+a { color: inherit; text-decoration: none; }
+h1 { display: flex; align-items: center; gap: 12px; background: var(--head); color: #ecf0f1; padding: 12px; font-size: 1.4rem; border-radius: 5px; margin-bottom: 12px; }
+h1 .right { margin-left: auto; font-size: 1.1rem; }
+.dot { width: 1rem; height: 1rem; border-radius: 50%; background: #4caf50; }
+.offline .dot { background: #f44336; }
+#offline-text { color: #f44336; font-size: 1rem; }
+.error { background: #f44336; color: #fff; padding: 10px; border-radius: 5px; margin-bottom: 12px; }
+.panel { background: var(--panel); border-radius: 5px; box-shadow: 0 1px 3px rgba(0,0,0,.1); padding: 12px; margin-bottom: 12px; min-width: 0; }
+.panel h2 { font-size: 1rem; margin-bottom: 8px; }
+.info { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: 10px; font-size: .9rem; }
+.info b { display: block; color: var(--muted); font-size: .75rem; font-weight: normal; margin-bottom: 2px; }
+#notes { white-space: pre-wrap; }
+.bar-row { display: flex; gap: 8px; align-items: center; font-size: .8rem; }
+.bar-row span:first-child { width: 4.5rem; }
+.bar-row span:last-child { width: 4.5rem; text-align: right; }
+.bar { flex: 1; display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--track); }
+.bar i { display: block; height: 100%; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 6px 0; }
+.toolbar .gap { width: 1rem; }
+.toolbar .push { margin-left: auto; }
+button { border: none; border-radius: 5px; padding: 7px 11px; font-size: .85rem; background: var(--head); color: #ecf0f1; cursor: pointer; user-select: none; }
+button.active { background: #1c6bb8; }
+button:disabled { opacity: .5; cursor: default; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 44rem), 1fr)); gap: 0 12px; }
+.stats { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 10px; font-size: .8rem; text-align: center; }
+.stats b { display: block; }
+.value { color: #00a0cc; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.hidden { display: none !important; }
+footer { text-align: center; margin-top: 1rem; color: var(--muted); font-size: .7rem; }
+</style>
+</head>
+<body>
+<h1 id="top"><a href="#" id="back" title="Back">&larr;</a> <span id="title">Loading</span> <span class="dot"></span><span id="offline-text"></span><a class="right" href="/admin">Admin area</a></h1>
+<div class="error hidden" id="error">Fetching data failed!</div>
+<div class="panel"><div class="info" id="info"></div></div>
+<div class="panel hidden" id="current"></div>
+<div class="panel hidden" id="notes"></div>
+<div class="toolbar">
+    <span id="tabs"></span><span class="gap"></span>
+    <span id="periods"></span>
+    <span class="push"></span>
+    <button id="peaks" title="Show the highest value of every time span instead of the average">Peaks</button>
+    <button id="older">&larr; Older</button>
+    <button id="newer" disabled>Newer &rarr;</button>
+</div>
+<div class="charts" id="charts"></div>
+<div id="inventory"></div>
+<footer>Powered by <a href="https://ltstats.de">LTstats</a> &middot; <a href="https://github.com/rubenmdh/ltstats">this fork</a></footer>
+<script>
+var id = window.location.pathname.replace('/monitor/', '').replace(/\/$/, '');
+var params = new URLSearchParams(window.location.hash.slice(1));
+var periods = ['6h', '12h', '24h', '3d', '7d', '14d', '28d', '3m', '6m', '1y', '2y'];
 var state = {
-    period: '6h',
-    back: 0,
-    data: {},
-    charts: {},
-    colors: {
-        cpu: '#0c4d85',
-        iowait: '#fac800',
-        steal: '#fa0000',
-        ram: '#00ff00',
-        swap: '#40e0d0',
-        disk: '#8b75d7',
-        rx: '#427a2a',
-        tx: '#a67016',
-        read: '#326b41',
-        write: '#db624d'
-    },
-    dark: window.matchMedia('(prefers-color-scheme:dark)').matches
+    period: periods.includes(params.get('period')) ? params.get('period') : '6h',
+    back: parseInt(params.get('back')) || 0,
+    tab: params.get('tab') || 'all',
+    peaks: params.has('peaks'),
+    data: null
 };
-
-var sizes = 'KMGTPE';
-
-if (!state.dark) {
-    state.colors.ram = '#008a00';
-    state.colors.swap = '#1d9f95';
-}
-
-function formatBytes(bytes) {
-    if (bytes === 0)
-        return '0 B';
-    var i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return parseFloat((bytes / Math.pow(1024, i)).toFixed(2)) + ' ' + (i > 0 ? sizes[i - 1] : '') + 'B';
-}
-
-function formatNetworkSpeed(bytesPerSecond) {
-    if (bytesPerSecond === 0)
-        return '0 bit/s';
-    var bitsPerSecond = bytesPerSecond * 8;
-    var i = Math.floor(Math.log(bitsPerSecond) / Math.log(1000));
-    return parseFloat((bitsPerSecond / Math.pow(1000, i)).toFixed(2)) + ' ' + (i > 0 ? sizes[i - 1] : '') + 'bit/s';
-}
-
-var formatUptime = seconds => `${Math.floor(seconds / (3600 * 24))}d ${Math.floor((seconds % (3600 * 24)) / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+var dark = window.matchMedia('(prefers-color-scheme:dark)').matches;
 
 var $ = id => document.getElementById(id);
-
 var esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+var units = 'KMGTPE';
 
-function merge(a, b) {
-  for (key of Object.keys(b)) {
-    if (a[key] === undefined)
-        a[key] = b[key];
-    else
-        merge(a[key], b[key]);
-  }
+function scale(value, base, suffix) {
+    if (value < 1)
+        return `0 ${suffix}`;
+    var i = Math.min(Math.floor(Math.log(value) / Math.log(base)), 6);
+    return `${parseFloat((value / Math.pow(base, i)).toFixed(2))} ${i ? units[i - 1] : ''}${suffix}`;
+}
+var formatBytes = v => scale(v, 1024, 'B');
+var formatSpeed = v => scale(v * 8, 1000, 'bit/s');
+var formatIO = v => scale(v, 1024, 'B') + '/s';
+var percent = v => Number(v).toFixed(2) + '%';
+var formatUptime = s => `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+var formatDate = t => new Date(t * 1000).toLocaleDateString();
+
+// the ten series of the API, in its order
+var series = [
+    { name: 'CPU', color: '#2e6da4' }, { name: 'IOwait', color: '#c9302c' }, { name: 'Steal', color: '#f0ad4e' },
+    { name: 'RAM', color: '#27ae60' }, { name: 'Swap', color: '#40b8b0' }, { name: 'Disk', color: '#8b75d7' },
+    { name: 'In', color: '#6b9a4a' }, { name: 'Out', color: '#d08a2e' }, { name: 'Read', color: '#3f8f5b' }, { name: 'Write', color: '#db624d' }
+];
+var charts = [
+    { tab: 'cpu', title: 'CPU usage', series: [0, 1, 2], format: percent, stacked: true, max: 100 },
+    { tab: 'ram', title: 'RAM and swap', series: [3, 4], format: percent, max: 100 },
+    { tab: 'net', title: 'Network', series: [6, 7], format: formatSpeed },
+    { tab: 'disk', title: 'Disk space', series: [5], format: percent, max: 100 },
+    { tab: 'disk', title: 'Disk IO', series: [8, 9], format: formatIO }
+];
+var tabs = [['all', 'All'], ['cpu', 'CPU'], ['ram', 'RAM'], ['net', 'Network'], ['disk', 'Disk']];
+
+function chartOptions(chart) {
+    return {
+        chart: { type: 'area', height: 280, stacked: !!chart.stacked, animations: { enabled: false }, background: 'transparent',
+            toolbar: { tools: { download: false, selection: false, zoomin: false, zoomout: false } } },
+        theme: { mode: dark ? 'dark' : 'light' },
+        dataLabels: { enabled: false },
+        stroke: { curve: 'straight', width: 1.5 },
+        fill: { type: 'solid', opacity: .25 },
+        markers: { size: 0 },
+        grid: { borderColor: dark ? '#3a3a3a' : '#e0e0e0' },
+        legend: { position: 'top', horizontalAlign: 'left', showForSingleSeries: true },
+        xaxis: { type: 'datetime', labels: { datetimeUTC: false } },
+        yaxis: { min: 0, labels: { formatter: chart.max ? v => v.toFixed(v < 10 ? 1 : 0) + '%' : chart.format } },
+        tooltip: { x: { format: 'dd MMM HH:mm' }, y: { formatter: v => v === null || v === undefined ? '' : chart.format(v) } },
+        series: []
+    };
 }
 
-function updateCharts() {
-    var data = [], pos = 0, charts = document.getElementsByClassName('chart');
-    Object.keys(state.data.data).forEach(timestamp => state.data.data[timestamp].forEach((value, index) => {
-        if (data[index] === undefined)
-            data[index] = [];
-        data[index].push([timestamp * 1000, value]);
-    }));
-    [
-        {
-            graph: state.charts.resources,
-            data: [
-                [0, 'CPU', state.colors.cpu],
-                [1, 'IOwait', state.colors.iowait],
-                [2, 'Steal', state.colors.steal],
-                [3, 'RAM', state.colors.ram],
-                [4, 'Swap', state.colors.swap],
-                [5, 'Disk', state.colors.disk]
-            ]
-        },
-        {
-            graph: state.charts.network,
-            data: [
-                [6, 'Download', state.colors.rx],
-                [7, 'Upload', state.colors.tx]
-            ]
-        },
-        {
-            graph: state.charts.disk,
-            data: [
-                [8, 'Read IO', state.colors.read],
-                [9, 'Write IO', state.colors.write]
-            ]
-        }
-    ].forEach((graph, index) => {
-        var graphData = [], graphColors = [];
-        graph.data.forEach(element => {
-            if (state.data.hidden[element[0]] === true)
-                return;
-            graphData.push({ name: element[1], data: data[pos] });
-            graphColors.push(element[2]);
-            ++pos;
-        });
-        if (graphData.length === 0)
-            charts[index].style.display = 'none';
-        else {
-            charts[index].style = '';
-            graph.graph.updateOptions({
-                series: graphData,
-                colors: graphColors
-            });
-        }
-    });
-   updateStatistics();
+// values that are hidden for this monitor are missing from the data, max and avg arrays
+function position(index) {
+    if (state.data.hidden[index])
+        return -1;
+    return state.data.hidden.slice(0, index).filter(h => !h).length;
 }
 
-function updateStatistics() {
-    var timestamps = Object.keys(state.data.data), container = $('stats'), pos = 0, current = id => state.data.details.length !== 2 ? state.data.details[id] : false;
-    container.innerHTML = '';
-    [
-        { cur: current(5), name: 'CPU', type: 0, color: state.colors.cpu },
-        { cur: current(6), name: 'IOwait', type: 0, color: state.colors.iowait },
-        { cur: current(7), name: 'Steal', type: 0, color: state.colors.steal },
-        { cur: current(9), name: 'RAM', type: 0, color: state.colors.ram },
-        { cur: current(11), name: 'Swap', type: 0, color: state.colors.swap },
-        { cur: current(13), name: 'Disk', type: 0, color: state.colors.disk },
-        { cur: current(14), name: `Download (${state.data.traffic ? formatBytes(state.data.traffic[0]) : ''})`, type: 1, color: state.colors.rx },
-        { cur: current(15), name: `Upload (${state.data.traffic ? formatBytes(state.data.traffic[1]) : ''})`, type: 1, color: state.colors.tx },
-        { cur: current(16), name: `Read IO (${state.data.io ? formatBytes(state.data.io[0]) : ''})`, type: 2, color: state.colors.read },
-        { cur: current(17), name: `Write IO (${state.data.io ?  formatBytes(state.data.io[1]) : ''})`, type: 2, color: state.colors.write }
-    ].forEach((item, index) => {
-        if (item.name.startsWith('Download')) {
-            container = $('io-stats');
-            container.innerHTML = '';
-        }
-        if (state.data.hidden[index])
+function currentValue(index) {
+    var d = state.data.details;
+    if (d.length === 2)
+        return null;
+    var v = d[[5, 6, 7, 9, 11, 13, 14, 15, 16, 17][index]];
+    return v === -1 ? null : v;
+}
+
+function renderCharts() {
+    var points = Object.entries(state.data.data);
+    charts.forEach(chart => {
+        var visible = chart.series.filter(i => position(i) !== -1);
+        var shown = visible.length && (state.tab === 'all' || state.tab === chart.tab);
+        chart.element.classList.toggle('hidden', !shown);
+        if (!shown)
             return;
-        var element = document.createElement('div');
-        element.className = 'item';
-        var formatter = [data => data.toFixed(2) + '%', data => formatNetworkSpeed(data), data => formatBytes(data) + '/s'][item.type];
-        element.innerHTML = `<div class="title" style="color:${item.color}">${item.name}</div><div>Average: <span class="value">${formatter(state.data.avg[pos])}</span></div><div>Maximum: <span class="value">${formatter(state.data.max[pos])}</span></div>`;
-        if (state.data.details.length != 2)
-            element.innerHTML += `<div>Current: <span class="value">${formatter(item.cur)}</span></div>`;
-        container.appendChild(element);
-        ++pos;
+        if (!chart.apex) {
+            chart.apex = new ApexCharts(chart.element.querySelector('.plot'), chartOptions(chart));
+            chart.apex.render();
+        }
+        chart.apex.updateOptions({
+            series: visible.map(i => ({ name: series[i].name, data: points.map(([t, v]) => [t * 1000, v[position(i)]]) })),
+            colors: visible.map(i => series[i].color)
+        });
+        chart.element.querySelector('.stats').innerHTML = visible.map(i => {
+            var current = currentValue(i), pos = position(i), total = '';
+            if ((i === 6 || i === 7) && state.data.traffic)
+                total = `Total: <span class="value">${formatBytes(state.data.traffic[i - 6])}</span>`;
+            if ((i === 8 || i === 9) && state.data.io)
+                total = `Total: <span class="value">${formatBytes(state.data.io[i - 8])}</span>`;
+            return `<div><b style="color:${series[i].color}">${series[i].name}</b>` +
+                (current === null || state.back ? '' : `Current: <span class="value">${chart.format(current)}</span><br>`) +
+                `Average: <span class="value">${chart.format(state.data.avg[pos])}</span><br>` +
+                `Maximum: <span class="value">${chart.format(state.data.max[pos])}</span><br>${total}</div>`;
+        }).join('');
     });
 }
 
-var offlineString = seconds => seconds === null ? 'Offline' : (seconds < 3600 ? `Offline for ${Math.floor(seconds / 60)} minutes` : `Offline for ${Math.floor(seconds / 3600)} hours, ${Math.floor((seconds % 3600) / 60)} minutes`);
+function renderInfo() {
+    var data = state.data, d = data.details, items = [];
+    var item = (title, value) => items.push(`<div><b>${title}</b>${value}</div>`);
+    var offline = d.length === 2;
+    $('top').className = offline ? 'offline' : '';
+    $('offline-text').textContent = offline ? (d[1] === null ? 'Offline' : `Offline for ${formatUptime(d[1])}`) : '';
+    if (!offline) {
+        var [, kernel, cpu, cores, uptime, , , , ram, , swap, , disk] = d;
+        if (cpu !== -1 || cores !== -1)
+            item('Processor', `${cpu !== -1 ? esc(cpu) : ''}${cores !== -1 ? ` (${cores} threads)` : ''}`);
+        if (kernel !== -1)
+            item('Kernel', esc(kernel));
+        if (uptime !== -1)
+            item('System uptime', formatUptime(uptime));
+        if (ram !== -1)
+            item('RAM', formatBytes(ram));
+        if (swap !== -1)
+            item('Swap', formatBytes(swap));
+        if (disk !== -1)
+            item('Disk', formatBytes(disk));
+    }
+    if (data.uptime)
+        item(`Availability since ${formatDate(data.uptime[1])}`, percent(data.uptime[0]));
+    if (data.availability !== undefined)
+        item('Availability in this period', percent(data.availability));
+    if (data.traffic)
+        item('All-time traffic in / out', `${formatBytes(data.traffic[2])} / ${formatBytes(data.traffic[3])}`);
+    if (data.io)
+        item('All-time read / written', `${formatBytes(data.io[2])} / ${formatBytes(data.io[3])}`);
+    $('info').innerHTML = items.join('') || '<div>No information available.</div>';
 
-function fetchData() {
-    fetch(`/api/data/${page}/${state.period}/${state.back}`)
-    .then(response => {
-        if (response.status != 200)
-            throw new Error();
-        return response.json();
-    })
-    .then(data => {
-        document.body.querySelector('.error').style.display = "none";
-        state.data = data;
-        updateCharts();
-        var allTime = (name, data, i, o) => `<div class="item"><div class="title">All-time ${name}</div><b>${i}</b>: <span class="value">${formatBytes(data[2])}</span><br><b>${o}</b>: <span class="value">${formatBytes(data[3])}</span></div>`, detailsHTML = '', title = `Statistics - ${data.details[0]}`, item = (title, value) => `<div class="item"><div class="title">${title}</div><span class="value">${value}</span></div>`;
-        if (data.traffic)
-            detailsHTML += allTime('traffic', data.traffic, 'RX', 'TX');
-        if (data.io)
-            detailsHTML += allTime('IO', data.io, 'Read', 'Written');
-        $('title').textContent = title;
-        document.title = title;
-        if (data.details.length === 2) {
-            $('top').setAttribute('class', 'offline');
-            $('offline-text').innerHTML = offlineString(data.details[1]);
-        } else {
-            var [, kernel, cpu, cores, uptime,,,, ram,, swap,, disk] = data.details;
-            $('offline-text').innerHTML = '';
-            if (kernel !== -1)
-                detailsHTML += item('Kernel', esc(kernel));
-            if (cores !== -1)
-                detailsHTML += item(`${cores} core${cores === 1 ? '' : 's'}`, cpu !== -1 ? `<span style="font-size:.7rem">${esc(cpu)}</span>` : '');
-            else if (cpu !== -1)
-                detailsHTML += item(`? core(s)`, `<span style="font-size:.7rem">${esc(cpu)}</span>`);
-            if (uptime !== -1)
-                detailsHTML += item('Uptime', formatUptime(uptime));
-            if (ram !== -1 || swap !== -1 || disk !== -1) {
-                detailsHTML += '<div class="item">';
-                [
-                    [ram, 'RAM'],
-                    [swap, 'Swap'],
-                    [disk, 'Disk']
-                ].forEach(element => {
-                    if (element[0] !== -1)
-                        detailsHTML += `<b>${element[1]}</b>: <span class="value">${formatBytes(element[0])}</span><br>`;
-                });
-            }
-            $('top').setAttribute('class', '');
-        }
-        if (data.notes)
-            $('notes').innerHTML = data.notes;
-        $('details').innerHTML = detailsHTML;
-        $('newer').disabled = state.back === 0;
-    })
-    .catch(() => document.body.querySelector('.error').style.display = 'block');
+    var bars = [];
+    if (!offline) {
+        var bar = (label, parts, text) => bars.push(`<div class="bar-row"><span>${label}</span><div class="bar">${parts.map(([v, c]) => `<i style="width:${Math.min(100, Math.max(0, v))}%;background:${c}"></i>`).join('')}</div><span>${text}</span></div>`);
+        var cpuParts = [1, 0, 2].map(i => [currentValue(i), i]).filter(([v]) => v !== null);
+        if (cpuParts.length)
+            bar('CPU', cpuParts.map(([v, i]) => [v, series[i].color]), percent(cpuParts.reduce((a, [v]) => a + v, 0)));
+        [3, 4, 5].forEach(i => currentValue(i) !== null && bar(series[i].name, [[currentValue(i), series[i].color]], percent(currentValue(i))));
+    }
+    $('current').innerHTML = bars.join('');
+    $('current').classList.toggle('hidden', !bars.length);
+    $('notes').innerHTML = data.notes || ''; // written by the admin, scripts in it don't run
+    $('notes').classList.toggle('hidden', !data.notes);
+}
+
+function render() {
+    $('title').textContent = document.title = `Statistics - ${state.data.details[0]}`;
+    renderInfo();
+    renderCharts();
+}
+
+function updateToolbar() {
+    document.querySelectorAll('[data-period]').forEach(b => b.classList.toggle('active', b.dataset.period === state.period));
+    document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+    $('peaks').classList.toggle('active', state.peaks);
+    $('newer').disabled = !state.back;
     var hash = new URLSearchParams();
     if (state.period !== '6h')
         hash.set('period', state.period);
-    if (state.back !== 0)
+    if (state.back)
         hash.set('back', state.back);
-    var str = hash.toString();
-    history.replaceState(null, '', str.length === 0 ? window.location.pathname : `#${str}`);
+    if (state.tab !== 'all')
+        hash.set('tab', state.tab);
+    if (state.peaks)
+        hash.set('peaks', 1);
+    history.replaceState(null, '', hash.toString() ? `#${hash}` : window.location.pathname);
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    window.addEventListener('wheel', function(event) {
-        event.stopImmediatePropagation();
-    }, true);
-    var buttons = document.querySelectorAll('[data-period]');
-    buttons.forEach(button => {
-        button.addEventListener('click', () => {
-            buttons.forEach(b => b.classList.remove('active'));
-            button.classList.add('active');
-            state.period = button.getAttribute('data-period');
-            state.back = 0;
-            fetchData();
-        });
-    });
-    if (window.location.hash && window.location.hash.length > 1)
-        new URLSearchParams(window.location.hash.substr(1)).forEach((value, key) => {
-            switch (key) {
-                case 'period':
-                    if (!['6h', '12h', '24h', '3d', '7d', '14d', '28d', '3m', '6m', '1y', '2y'].includes(value))
-                        return;
-                    state.period = value;
-                    buttons.forEach(button => {
-                        if (button.getAttribute('data-period') === value)
-                            button.classList.add('active');
-                        else
-                            button.classList.remove('active');
-                    });
-                    break;
-                case 'back':
-                    var back = parseInt(value);
-                    if (back !== NaN)
-                        state.back = back;
-                    break;
-            }
-        });
-    var chartOptions = {
-        chart: {
-            type: 'line',
-            height: 350,
-            toolbar: {
-                show: true,
-                tools: {
-                    download: false,
-                    selection: false,
-                    zoom: true,
-                    zoomin: false,
-                    zoomout: false,
-                    pan: true,
-                    reset: true
-                }
-            },
-            animations: {
-                enabled: true
-            }
-        },
-        dataLabels: {
-            enabled: false
-        },
-        stroke: {
-            curve: 'straight',
-            width: 2
-        },
-        grid: {
-            borderColor: state.dark ? '#555' : '#e0e0e0'
-        },
-        xaxis: {
-            type: 'datetime',
-            labels: {
-                datetimeUTC: false
-            }
-        },
-        tooltip: {
-            x: {
-                format: 'dd MMM HH:mm'
-            }
-        },
-        theme: {
-            mode: state.dark ? 'dark' : 'light'
-        },
-        legend: {
-            position: 'top',
-            horizontalAlign: 'right',
-            onItemClick: {
-                toggleDataSeries: true
-            }
-        },
-        series: [],
-        title: {
-            align: 'left'
-        },
-        yaxis: {
-            min: 0
-        },
-        markers: {
-            size: 0
-        }
-    };
-    [
-        [{
-            title: {
-                text: 'Usage (%)',
-            },
-            yaxis: {
-                title: {
-                    text: 'Usage (%)'
-                }
-            }
-        }, 'resources', 'percentChart'],
-        [{
-            title: {
-                text: 'Network Usage',
-            },
-            yaxis: {
-                title: {
-                    text: 'Speed'
-                },
-                labels: {
-                    formatter: formatNetworkSpeed
-                }
-            },
-            tooltip: {
-                y: {
-                    formatter: formatNetworkSpeed
-                }
-            }
-        }, 'network', 'networkChart'],
-        [{
-            title: {
-            text: 'Disk IO',
-            },
-            yaxis: {
-                title: {
-                    text: 'Speed'
-                },
-                labels: {
-                    formatter: val => formatBytes(val) + '/s'
-                },
-            },
-            tooltip: {
-                y: {
-                    formatter: val => formatBytes(val) + '/s'
-                }
-            }
-        }, 'disk', 'diskChart']
-    ].forEach(chart => {
-        merge(chart[0], chartOptions);
-        state.charts[chart[1]] = new ApexCharts($(chart[2]), chart[0]);
-        state.charts[chart[1]].render();
-    });
-    $('older').addEventListener('click', () => {
-        ++state.back;
-        fetchData();
-    });
-    $('newer').addEventListener('click', () => {
-        if (state.back > 0) {
-            --state.back;
-            fetchData();
-        }
-    });
+function fetchData() {
+    updateToolbar();
+    fetch(`/api/data/${id}/${state.period}/${state.back}${state.peaks ? '/max' : ''}`)
+        .then(r => {
+            if (r.status !== 200)
+                throw new Error();
+            return r.json();
+        })
+        .then(data => {
+            $('error').classList.add('hidden');
+            state.data = data;
+            render();
+        })
+        .catch(() => $('error').classList.remove('hidden'));
+}
+
+charts.forEach(chart => {
+    chart.element = document.createElement('div');
+    chart.element.className = 'panel hidden';
+    chart.element.innerHTML = `<h2>${chart.title}</h2><div class="plot"></div><div class="stats"></div>`;
+    $('charts').appendChild(chart.element);
+});
+$('periods').innerHTML = periods.map(p => `<button data-period="${p}">${p}</button>`).join(' ');
+$('tabs').innerHTML = tabs.map(([key, name]) => `<button data-tab="${key}">${name}</button>`).join(' ');
+$('periods').addEventListener('click', event => {
+    if (!event.target.dataset.period)
+        return;
+    state.period = event.target.dataset.period;
+    state.back = 0;
     fetchData();
 });
-setInterval(() => {
-    if (state.back === 0 && (typeof document.visibilityState !== 'string' || document.visibilityState !== 'hidden'))
-        fetchData();
-}, 30000);
-document.addEventListener('visibilitychange', () => {
-    if (typeof document.visibilityState === 'string' && document.visibilityState !== 'hidden') {
-        fetchData();
-    }
+$('tabs').addEventListener('click', event => {
+    if (!event.target.dataset.tab)
+        return;
+    state.tab = event.target.dataset.tab;
+    updateToolbar();
+    if (state.data)
+        render();
 });
-document.addEventListener('keydown', e => {
-    if (e.key === 'F5') {
-        e.preventDefault();
-        fetchData();
-    }
-});
-</script><footer>Powered by <a href="https://ltstats.de">LTstats</a></footer></body></html>
+$('peaks').addEventListener('click', () => { state.peaks = !state.peaks; fetchData(); });
+$('older').addEventListener('click', () => { ++state.back; fetchData(); });
+$('newer').addEventListener('click', () => { if (state.back) { --state.back; fetchData(); } });
+$('back').addEventListener('click', event => { event.preventDefault(); history.back(); });
+document.addEventListener('visibilitychange', () => document.visibilityState !== 'hidden' && !state.back && fetchData());
+setInterval(() => document.visibilityState !== 'hidden' && !state.back && fetchData(), 30000);
+fetchData();
+</script>
+</body>
+</html>
