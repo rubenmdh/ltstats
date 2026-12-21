@@ -940,6 +940,7 @@ fork:
         // a plain fork(): children may open files freely, everything is closed when they exit
         if ((pid = fork()) > 0) {
             __atomic_add_fetch(&children, 1, __ATOMIC_RELAXED);
+            close(client); // the child has its own descriptor
             continue;
         } else {
             if (!pid) {
