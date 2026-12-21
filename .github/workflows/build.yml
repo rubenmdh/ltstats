@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# a newer push makes the older run useless
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -25,6 +30,7 @@ jobs:
           case "$GITHUB_REF" in refs/tags/v*) VERSION=$GITHUB_REF_NAME ;; *) VERSION=dev ;; esac
           ./release.sh "$VERSION" "$GITHUB_REPOSITORY"
       - name: Test
+        timeout-minutes: 20
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-user shellcheck

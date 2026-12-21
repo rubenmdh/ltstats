@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -62,14 +63,17 @@ class Server:
         })
         self.port = free_port()
         self.process = subprocess.Popen(RUNNERS[arch] + [f'{ROOT}/dist/ltstats_server_{arch}', self.dir, '64', str(self.port)], start_new_session=True)
-        for _ in range(100):
+        deadline, error = time.time() + 30, 'no answer'
+        while time.time() < deadline and self.process.poll() is None:
             time.sleep(0.1)
             try:
-                if self.request('GET', '/', retries=1)[0] == 200:
+                if self.request('GET', '/', retries=1, timeout=5)[0] == 200:
                     return
-            except OSError:
-                pass
-        raise RuntimeError('the server did not start')
+            except OSError as e:
+                error = f'{type(e).__name__}: {e}'
+        status = self.process.poll()
+        self.stop()  # a process left behind would keep the CI step from ending
+        raise RuntimeError(f'the server did not start (exit status {status}, {error})')
 
     def write(self, name, data):
         with open(f'{self.dir}/{name}', 'w') as f:
@@ -84,7 +88,7 @@ class Server:
         self.process.wait()
         shutil.rmtree(self.dir, ignore_errors=True)
 
-    def request(self, method, path, body=b'', headers=None, retries=5):
+    def request(self, method, path, body=b'', headers=None, retries=5, timeout=20):
         """Returns (status, headers, body); status is None if the server closed the connection without answering."""
         head = f'{method} {path} HTTP/1.1\r\nHost: test\r\n'
         for key, value in (headers or {}).items():
@@ -93,7 +97,7 @@ class Server:
             head += f'Content-Length: {len(body)}\r\n'
         response = b''
         for attempt in range(retries):  # the server only waits a millisecond for the request after accepting
-            with socket.create_connection(('127.0.0.1', self.port), timeout=20) as s:
+            with socket.create_connection(('127.0.0.1', self.port), timeout=timeout) as s:
                 try:
                     s.sendall(head.encode() + b'\r\n' + body)
                     while chunk := s.recv(65536):
@@ -316,6 +320,12 @@ def test_inventory_script():
     assert data['v'] == 1 and data['hostname'] and data['disks'] and data['interfaces']
 
 
+def report(name, message):
+    print(f'FAILED  {name}: {message}', flush=True)
+    if os.environ.get('GITHUB_ACTIONS'):  # shown on the run page, without having to open the log
+        print(f'::error title={name}::' + message.replace('%', '%25').replace('\n', '%0A'), flush=True)
+
+
 def main():
     failed = []
 
@@ -324,7 +334,8 @@ def main():
             function(*args)
             print(f'ok      {name}', flush=True)
         except Exception as error:
-            print(f'FAILED  {name}: {type(error).__name__}: {error}', flush=True)
+            frame = traceback.extract_tb(error.__traceback__)[-1]
+            report(name, f'{type(error).__name__}: {error} (line {frame.lineno}: {frame.line})')
             failed.append(name)
 
     run('notify.sh', test_notify_script)
@@ -342,7 +353,7 @@ def main():
         try:
             server = Server(arch, listener.getsockname()[1])
         except Exception as error:
-            print(f'FAILED  {arch} start: {error}', flush=True)
+            report(f'{arch} start', str(error))
             failed.append(arch)
             continue
         # the order matters: the password is changed and a monitor deleted on the way
