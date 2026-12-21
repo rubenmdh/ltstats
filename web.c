@@ -49,7 +49,50 @@ json_object *parse_additional(void) {
     return json_body;
 }
 
-int rename(const char *, const char *);
+json_object *read_body_blocking(void) {
+    json_object *body = parse_body_json();
+    int opts = fcntl(client, F_GETFL);
+    if (opts < 0)
+        return NULL;
+    fcntl(client, F_SETFL, opts & (~O_NONBLOCK)); // set to blocking, otherwise it doesn't work with some (old) kernel versions
+    while (!body && body_read_cont && (len = read(client, http_buf, sizeof(http_buf) - 1)) > 0)
+        body = parse_additional();
+    return body;
+}
+
+const char *get_password_hash(json_object *body, const char *key) {
+    json_object *hash;
+    if (!json_object_object_get_ex(body, key, &hash) || !json_object_is_type(hash, json_type_string) || json_object_get_string_len(hash) != 64)
+        return NULL;
+    const char *str = json_object_get_string(hash);
+    return str && is_hex_string(str, 64) ? str : NULL;
+}
+
+// identifies the client for the login rate limit: the address the reverse proxy appended to X-Forwarded-For (FNV-1a)
+uint32 client_key(void) {
+    uint16 value_len = 0;
+    const char *value = find_header("x-forwarded-for:", &value_len);
+    uint32 hash = 2166136261u;
+    uint16 start = value_len;
+    while (start && value[start - 1] != ',' && value[start - 1] != ' ')
+        --start;
+    for (uint16 i = start; i < value_len; ++i)
+        hash = (hash ^ (uint8)value[i]) * 16777619u;
+    return hash;
+}
+
+void respond_with_new_session(void) {
+    char token[65];
+    if (!session_create(token))
+        return;
+    uint16 len = 0;
+    str_append(http_buf, &len, "HTTP/1.1 200\r\nContent-Length: 0\r\nConnection: close\r\nSet-Cookie: session=");
+    str_append_len(http_buf, &len, token, 64);
+    str_append(http_buf, &len, "; HttpOnly; Max-Age=");
+    str_append_uint(http_buf, &len, SESSION_LIFETIME);
+    str_append(http_buf, &len, "; SameSite=Strict; Secure; Path=/\r\n\r\n");
+    client_write_len(http_buf, len);
+}
 
 
 /*
@@ -70,21 +113,54 @@ Admin APIs:
 #define ADMIN_STATE_LOGIN 2
 void admin_process_request(uint8 state) {
     if (state == ADMIN_STATE_LOGIN) { // POST /admin/login
-        json_object *body = parse_body_json(), *hash;
+        uint32 key = client_key();
+        json_object *body = parse_body_json();
         while (!body && body_read_cont && sock_ready(client, false, 1) && (len = read(client, http_buf, sizeof(http_buf) - 1)) > 0)
             body = parse_additional();
         const char *hash_str;
-        if (!body || !json_object_object_get_ex(body, "hash", &hash) || !json_object_is_type(hash, json_type_string) || json_object_get_string_len(hash) != 64 || !(hash_str = json_object_get_string(hash)))
+        if (!body || !(hash_str = get_password_hash(body, "hash")))
             return;
-        if (memcmp(hash_str, admin_hash, 64)) { // indicate error to the client
+        uint32 wait = login_attempt(key);
+        if (wait) {
+            uint16 len = 0;
+            str_append(http_buf, &len, "HTTP/1.1 429\r\nContent-Length: 0\r\nConnection: close\r\nRetry-After: ");
+            str_append_uint(http_buf, &len, wait);
+            str_append(http_buf, &len, "\r\n\r\n");
+            client_write_len(http_buf, len);
+            return;
+        }
+        if (!auth_verify(hash_str)) { // indicate error to the client
             client_write("HTTP/1.1 401\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             return;
         }
-        uint16 len = 0;
-        str_append(http_buf, &len, "HTTP/1.1 200\r\nContent-Length: 0\r\nConnection: close\r\nSet-Cookie: hash=");
-        str_append_len(http_buf, &len, hash_str, 64);
-        str_append(http_buf, &len, "; HttpOnly; Max-Age=7889400; SameSite=Strict; Secure; Path=/\r\n\r\n");
-        client_write_len(http_buf, len);
+        login_succeeded(key);
+        respond_with_new_session();
+        return;
+    }
+    if (http_buf_compare("", "POST /admin/logout")) {
+        const char *token = session_cookie();
+        if (token)
+            session_destroy(token);
+        __atomic_store_n(admin_proc, false, __ATOMIC_RELAXED);
+        client_write("HTTP/1.1 200\r\nContent-Length: 0\r\nConnection: close\r\nSet-Cookie: session=; HttpOnly; Max-Age=0; SameSite=Strict; Secure; Path=/\r\n\r\n");
+        return;
+    }
+    if (http_buf_compare("", "POST /admin/password")) { // {"old":"SHA256_HASH","new":"SHA256_HASH"}
+        uint32 key = client_key();
+        json_object *body = read_body_blocking();
+        const char *old_hash, *new_hash;
+        __atomic_store_n(admin_proc, false, __ATOMIC_RELAXED);
+        if (!body || !(old_hash = get_password_hash(body, "old")) || !(new_hash = get_password_hash(body, "new")))
+            return;
+        if (login_attempt(key) || !auth_verify(old_hash)) {
+            client_write("HTTP/1.1 403\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            return;
+        }
+        login_succeeded(key);
+        if (!auth_store(new_hash))
+            return;
+        session_destroy_all();
+        respond_with_new_session();
         return;
     }
     if (http_buf_compare("", "GET /admin/logged_in")) {
@@ -94,15 +170,8 @@ void admin_process_request(uint8 state) {
         __atomic_store_n(admin_proc, false, __ATOMIC_RELAXED);
         client_write_json(data_json);
     } else if (http_buf_compare("", "POST /admin/data")) {
-        json_object *new = parse_body_json(), *hash;
-        const char *hash_str;
-        int opts = fcntl(client, F_GETFL);
-        if (opts < 0)
-            return;
-        fcntl(client, F_SETFL, opts & (~O_NONBLOCK)); // set to blocking, otherwise it doesn't work with some (old) kernel versions
-        while (!new && body_read_cont && (len = read(client, http_buf, sizeof(http_buf) - 1)) > 0)
-            new = parse_additional();
-        if (!new || !json_object_is_type(new, json_type_object) || !json_object_object_get_ex(new, "hash", &hash) || !json_object_is_type(hash, json_type_string) || json_object_get_string_len(hash) != 64 || !(hash_str = json_object_get_string(hash))) {
+        json_object *new = read_body_blocking();
+        if (!new) {
             __atomic_store_n(admin_proc, false, __ATOMIC_RELAXED);
             return;
         }
@@ -119,32 +188,16 @@ void admin_process_request(uint8 state) {
             return;
         }
         json_object_set_uint64(json_time_obj, time(NULL));
-        size_t json_len, written = 0;
+        strip_protected_keys(new); // neither the password nor the notification command can be changed this way
+        size_t json_len;
         const char *json_str = json_object_to_json_string_length(new, JSON_C_TO_STRING_PLAIN, &json_len);
-        int tmp, fd = open("data.json.new", O_WRONLY | O_TRUNC | O_CREAT, S_IRUSR | S_IWUSR);
-        if (!json_str || !json_len || fd == -1) {
-            __atomic_store_n(admin_proc, false, __ATOMIC_RELAXED);
-            close(fd);
-            return;
-        }
-        while (written < json_len && (tmp = write(fd, json_str + written, json_len - written)) > 0)
-            written += tmp;
-        close(fd);
-        if (written != json_len || rename("data.json.new", "data.json")) {
+        if (!json_str || !json_len || !write_file_atomic("data.json", json_str, json_len)) {
             __atomic_store_n(admin_proc, false, __ATOMIC_RELAXED);
             return;
         }
         __atomic_store_n(admin_proc, false, __ATOMIC_RELAXED);
         __atomic_store_n(data_json_changed, true, __ATOMIC_RELAXED);
-        uint16 len = 0;
-        str_append(http_buf, &len, "HTTP/1.1 200\r\nContent-Length: 0\r\nConnection: close\r\n");
-        if (memcmp(hash_str, admin_hash, 64)) {
-            str_append(http_buf, &len, "Set-Cookie: hash=");
-            str_append_len(http_buf, &len, hash_str, 64);
-            str_append(http_buf, &len, "; HttpOnly; Max-Age=7889400; SameSite=Strict; Secure; Path=/\r\n");
-        }
-        str_append(http_buf, &len, "\r\n");
-        client_write_len(http_buf, len);
+        client_write("HTTP/1.1 200\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     }
 }
 
@@ -530,19 +583,25 @@ void process_request(void) {
             if (!isxdigit(public_id[i]))
                 goto not_found;
         if (get_monitor_details_by_public(public_id)) {
-            client_http_sendfile(monitor_page_fd);
+            client_http_sendfile(monitor_page_fd, "text/html; charset=UTF-8");
             return;
         }
         goto not_found;
     }
     if (http_buf_compare("GET /", "admin")) {
-        client_http_sendfile(admin_page_fd);
+        client_http_sendfile(admin_page_fd, "text/html; charset=UTF-8");
         return;
     }
     if (http_buf_compare("GET /", "favicon.ico")) {
         if (favicon_ico_fd == -1)
             goto not_found;
-        client_http_sendfile(favicon_ico_fd);
+        client_http_sendfile(favicon_ico_fd, "image/x-icon");
+        return;
+    }
+    if (http_buf_compare("GET /", "apexcharts.min.js")) {
+        if (apexcharts_fd == -1)
+            goto not_found;
+        client_http_sendfile(apexcharts_fd, "application/javascript");
         return;
     }
     uint8 state = get_page_from_buf(strlen("GET /"), NULL, NULL, is_logged_in());
@@ -552,7 +611,7 @@ void process_request(void) {
         client_write("HTTP/1.1 302\r\nLocation: /admin\r\n\r\n");
         return;
     }
-    client_http_sendfile(status_page_fd);
+    client_http_sendfile(status_page_fd, "text/html; charset=UTF-8");
     return;
 not_found:
     client_write("HTTP/1.1 404\r\nContent-Type: text/html\r\n\r\n<!DOCTYPE html><html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center></body></html>");

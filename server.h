@@ -21,6 +21,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #include "include.h"
 #include "config.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -54,6 +55,7 @@ typedef void (*sighandler_t)(int);
 #define CACHELINE 64
 #define http_buf_compare(s1, s) (((uint16)len >= strlen(s1) + strlen(s)) && !memcmp(http_buf + strlen(s1), SLEN(s)))
 #define SECTOR_SIZE 512
+#define SECURITY_HEADERS "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"
 
 int32 children; // accessed with __atomic builtins only (clang rejects them on _Atomic types)
 
@@ -116,8 +118,7 @@ enum {
     SHOULD_HIDE_IO = 16
 };
 bool should_hide[17];
-const char *admin_hash;
-int client, status_page_fd, monitor_page_fd, admin_page_fd, favicon_ico_fd;
+int client, status_page_fd, monitor_page_fd, admin_page_fd, favicon_ico_fd, apexcharts_fd;
 int32 len;
 
 uint32 details_count = 0, close_fds_count = 0;

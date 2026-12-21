@@ -12,4 +12,7 @@
 
 #define SERVER_LISTEN_BACKLOG SOMAXCONN
 
+// how long an admin login stays valid
+#define SESSION_LIFETIME (7 * 24 * 60 * 60)
+
 // #define LISTEN_ALL // this is necessary for docker as otherwise it will not be reachable from outside of the container itself
