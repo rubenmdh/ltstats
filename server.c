@@ -148,6 +148,9 @@ void load_totals(monitor_details_t *monitor) { // http_buf is used even though t
 
 #include "auth.c"
 
+static void alert_state_file(char name[40], const char *public_token);
+void load_alert_state(const char *public_token, void *state, size_t len);
+
 // if parse_data_json() returns false, you MAY NOT access data_json, monitors and status_pages. details and close_fds should be safe to access in any case.
 bool parse_data_json(void) {
     if (data_json)
@@ -179,6 +182,7 @@ bool parse_data_json(void) {
                 } else {
                     new_details[current_details_pos].fd = open_with_retries(token_str, O_RDWR | O_CREAT | O_APPEND);
                     memset(&new_details[current_details_pos].notification_sent, 0, sizeof(new_details[current_details_pos].notification_sent));
+                    load_alert_state(key, new_details[current_details_pos].notification_sent, sizeof(new_details[current_details_pos].notification_sent));
                 }
         MONITORS_FOREACH_END
         if (notification_details) {
@@ -302,6 +306,9 @@ close_fds_alloc_err:
                         close_fds[pos].fd = details[details_pos].fd;
                         close_fds[pos].close_at = monotonic_time.tv_sec + 30;
                         unlink(details[details_pos].token);
+                        char state_file[40];
+                        alert_state_file(state_file, details[details_pos].public_token);
+                        unlink(state_file);
                         ++pos;
                     }
                 }
@@ -487,8 +494,43 @@ JSON format of data.json (PUBLIC_TOKEN and private_token should be unique and ra
   copy: string, TOKEN will be replaced with the actual token
 */
 
+// Which alerts were already sent is persisted, so that a restart of the server doesn't send them again
+static void alert_state_file(char name[40], const char *public_token) {
+    memcpy(name, "alerts_", 7);
+    memcpy(name + 7, public_token, 33);
+}
+
+void load_alert_state(const char *public_token, void *state, size_t len) {
+    char name[40];
+    alert_state_file(name, public_token);
+    int fd = open(name, O_RDONLY);
+    if (fd == -1)
+        return;
+    if (read(fd, state, len) != (ssize_t)len)
+        memset(state, 0, len);
+    close(fd);
+}
+
+void save_alert_state(const char *public_token, const void *state, size_t len) {
+    char name[40];
+    alert_state_file(name, public_token);
+    write_file_atomic(name, state, len);
+}
+
+bool is_muted(const char *public_token) {
+    json_object *muted;
+    if (!json_object_object_get_ex(data_json, "muted", &muted) || !json_object_is_type(muted, json_type_array))
+        return false;
+    for (size_t i = 0, count = json_object_array_length(muted); i < count; ++i) {
+        const char *str = json_object_get_string(json_object_array_get_idx(muted, i));
+        if (str && !strcmp(str, public_token))
+            return true;
+    }
+    return false;
+}
+
 extern char **environ;
-void notify(json_object *exec, json_object *name, char *public_token, char *type, bool still_met) {
+void notify(json_object *exec, const char *name, char *public_token, char *type, bool still_met, uint64 value) {
     if (json_object_array_length(exec) && !fork()) {
         uint16 len = json_object_array_length(exec);
         char *args[len + 1];
@@ -500,10 +542,14 @@ void notify(json_object *exec, json_object *name, char *public_token, char *type
             char *arg = NULL;
             if (!element || !json_object_is_type(element, json_type_string) || !(len = json_object_get_string_len(element)) || !(str = json_object_get_string(element)))
                 _exit(0);
+            char value_str[24];
             if (len == strlen("NAME") && !memcmp(str, SLEN("NAME"))) {
-                str = json_object_get_string(name);
+                str = name;
                 if (!str)
                     _exit(0);
+            } else if (len == strlen("VALUE") && !memcmp(str, SLEN("VALUE"))) {
+                snprintf(value_str, sizeof(value_str), "%llu", (unsigned long long)value);
+                str = value_str;
             } else if (len == strlen("TYPE") && !memcmp(str, SLEN("TYPE")))
                 arg = type;
             else if (len == strlen("PUBLIC_TOKEN") && !memcmp(str, SLEN("PUBLIC_TOKEN")))
@@ -552,8 +598,11 @@ start:
         uint32 time_start = time(NULL);
         for (uint32 i = 0; i < details_count; ++i) {
             notification_monitor_details_t *details = &notification_details[i];
-            if (!json_object_is_type(details->monitoring_settings, json_type_array) || json_object_array_length(details->monitoring_settings) != sizeof(details->notification_sent))
+            if (!json_object_is_type(details->monitoring_settings, json_type_array) || json_object_array_length(details->monitoring_settings) != sizeof(details->notification_sent) || is_muted(details->public_token))
                 continue;
+            const char *name = json_object_get_string(details->name);
+            bool previous_state[sizeof(details->notification_sent)];
+            memcpy(previous_state, details->notification_sent, sizeof(previous_state));
             struct stat data;
             if (fstat(details->fd, &data) == -1 || data.st_mtim.tv_sec <= 0 || data.st_size <= 0)
                 continue;
@@ -568,13 +617,14 @@ start:
                 uint64 minutes = json_object_get_uint64(element);
                 if ((last_data_seconds - 60) >= (minutes * 60) && !details->notification_sent[0]) {
                     details->notification_sent[0] = true;
-                    notify(exec, details->name, details->public_token, "DOWN", true);
+                    notify(exec, name, details->public_token, "DOWN", true, last_data_seconds / 60);
+                    save_alert_state(details->public_token, details->notification_sent, sizeof(details->notification_sent));
                 }
                 continue;
             }
             if (details->notification_sent[0]) {
                 details->notification_sent[0] = false;
-                notify(exec, details->name, details->public_token, "DOWN", false);
+                notify(exec, name, details->public_token, "DOWN", false, 0);
             }
             int64 pos = data.st_size - (sample_count * sizeof(stats_t));
             if (pos < 0)
@@ -630,13 +680,15 @@ start:
                 if (averages[y - 1] >= threshold) {
                     if (!details->notification_sent[y]) {
                         details->notification_sent[y] = true;
-                        notify(exec, details->name, details->public_token, types[y - 1], true);
+                        notify(exec, name, details->public_token, types[y - 1], true, averages[y - 1]);
                     }
                 } else if (details->notification_sent[y]) {
                     details->notification_sent[y] = false;
-                    notify(exec, details->name, details->public_token, types[y - 1], false);
+                    notify(exec, name, details->public_token, types[y - 1], false, averages[y - 1]);
                 }
             }
+            if (memcmp(previous_state, details->notification_sent, sizeof(previous_state)))
+                save_alert_state(details->public_token, details->notification_sent, sizeof(details->notification_sent));
         }
         int status;
         while (waitpid(-1, &status, WNOHANG) > 0); // reap children
