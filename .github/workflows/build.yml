@@ -30,7 +30,7 @@ jobs:
           sudo apt-get install -y qemu-user shellcheck
           shellcheck -S warning build.sh release.sh docker-start.sh dist/release/*.sh
           sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
-          python3 tests/run.py
+          python3 tests/run.py x86_64 i686 armhf arm64 riscv64
       - uses: actions/upload-artifact@v4
         with:
           name: ltstats
