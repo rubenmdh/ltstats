@@ -292,9 +292,10 @@ json_object *get_monitor_details_json(monitor_details_t *monitor, json_object *m
 
 // Share of the minutes since the first datapoint for which there is data, in percent
 double availability(uint64 samples, uint32 first_time, uint32 end) {
-    if (!samples || end < first_time)
+    if (!samples)
         return 0.0;
-    double expected = (double)(end - first_time) / CONFIG_MEASURE_EVERY_N_SECONDS + 1.0;
+    // in the first minute, end is still before the first datapoint
+    double expected = end > first_time ? (double)(end - first_time) / CONFIG_MEASURE_EVERY_N_SECONDS + 1.0 : 1.0;
     return samples >= expected ? 100.0 : 100.0 * samples / expected;
 }
 
