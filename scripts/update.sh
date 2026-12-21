@@ -43,6 +43,7 @@ update_server() {
         echo "Your notify.sh was kept, the new one (with Telegram support) is $data/notify.sh.new"
     fi
     chown -R ltstats "$data"
+    allow_ping
     write_server_unit "$data" "$port"
     systemctl start ltstats_server
     sleep 3

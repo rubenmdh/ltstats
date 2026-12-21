@@ -42,19 +42,7 @@ if [ ! -e "$DATA/data.json" ]; then
 fi
 chown -R ltstats "$DATA"
 chmod 700 "$DATA"
-# ping checks use unprivileged ICMP sockets, which the kernel only allows for the groups in this range
-if ! sysctl -n net.ipv4.ping_group_range | awk -v gid="$(id -g ltstats)" '{ exit !($1 <= gid && gid <= $2) }'; then
-    GID=$(id -g ltstats)
-    read -r LOW HIGH < <(sysctl -n net.ipv4.ping_group_range)
-    if [ "$LOW" -le "$HIGH" ]; then # extend an existing range instead of replacing it
-        [ "$LOW" -lt "$GID" ] || LOW=$GID
-        [ "$HIGH" -gt "$GID" ] || HIGH=$GID
-    else
-        LOW=$GID HIGH=$GID
-    fi
-    echo "net.ipv4.ping_group_range = $LOW $HIGH" > /etc/sysctl.d/60-ltstats-ping.conf
-    sysctl -q -p /etc/sysctl.d/60-ltstats-ping.conf || echo "Warning: ping checks won't work, net.ipv4.ping_group_range can't be set here."
-fi
+allow_ping
 write_server_unit "$DATA" "$PORT"
 systemctl enable --now ltstats_server
 

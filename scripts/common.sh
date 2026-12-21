@@ -69,6 +69,22 @@ remove_old_ntp_client() {
     ensure_time_sync
 }
 
+# ping checks use unprivileged ICMP sockets, which the kernel only allows for the groups in this range
+allow_ping() {
+    if ! sysctl -n net.ipv4.ping_group_range | awk -v gid="$(id -g ltstats)" '{ exit !($1 <= gid && gid <= $2) }'; then
+        GID=$(id -g ltstats)
+        read -r LOW HIGH < <(sysctl -n net.ipv4.ping_group_range)
+        if [ "$LOW" -le "$HIGH" ]; then # extend an existing range instead of replacing it
+            [ "$LOW" -lt "$GID" ] || LOW=$GID
+            [ "$HIGH" -gt "$GID" ] || HIGH=$GID
+        else
+            LOW=$GID HIGH=$GID
+        fi
+        echo "net.ipv4.ping_group_range = $LOW $HIGH" > /etc/sysctl.d/60-ltstats-ping.conf
+        sysctl -q -p /etc/sysctl.d/60-ltstats-ping.conf || echo "Warning: ping checks won't work, net.ipv4.ping_group_range can't be set here."
+    fi
+}
+
 hardening() {
     cat << 'EOF'
 Restart=on-failure
