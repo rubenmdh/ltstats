@@ -55,11 +55,11 @@ typedef void (*sighandler_t)(int);
 #define http_buf_compare(s1, s) (((uint16)len >= strlen(s1) + strlen(s)) && !memcmp(http_buf + strlen(s1), SLEN(s)))
 #define SECTOR_SIZE 512
 
-_Atomic int32 children;
+int32 children; // accessed with __atomic builtins only (clang rejects them on _Atomic types)
 
-_Atomic bool *data_json_changed;
-_Atomic uint32 *monitoring_reload;
-_Atomic bool *admin_proc;
+bool *data_json_changed;
+uint32 *monitoring_reload;
+bool *admin_proc;
 
 typedef struct {
     char token[33];

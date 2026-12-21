@@ -1,0 +1,4 @@
+# Scripts and unit files must keep Unix line endings, also in Windows checkouts
+*.sh text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
