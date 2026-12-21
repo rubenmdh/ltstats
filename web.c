@@ -374,6 +374,8 @@ void api_page(void) {
     client_write_json(response);
 }
 
+#include "inventory.c"
+
 /*
 /api/data/{PUBLIC_ID}/{PERIOD}/{BACK}[/max]
 
@@ -564,6 +566,9 @@ void api_data(void) {
         json_object_object_add(response, "availability", json_object_new_double(availability(count_for_avg, first_in_window, back ? last_time : now - CONFIG_MEASURE_EVERY_N_SECONDS)));
         json_object_object_add(response, "uptime", get_uptime_json(monitor, now));
     }
+    json_object *inventory = get_inventory_json(monitor, admin);
+    if (inventory)
+        json_object_object_add(response, "inventory", inventory);
     ADD_DATA(max_json, max[i], max_uint[i]);
     if (count_for_avg) {
         ADD_DATA(avg_json, sum_for_avg[i] / count_for_avg, sum_for_avg_uint[i] / count_for_avg);
@@ -610,6 +615,10 @@ void api(void) {
 void process_request(void) {
     if ((uint32)len < strlen("GET / HTTP/1.1\r\n\r\n"))
         return;
+    if (http_buf_compare("POST /", "inventory")) {
+        api_inventory_submit();
+        return;
+    }
     if (http_buf_compare("GET /", "api/")) {
         api();
         return;

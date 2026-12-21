@@ -105,6 +105,43 @@ write_server_unit() { # DATA_PATH PORT
     systemctl daemon-reload
 }
 
+write_inventory_units() { # DOMAIN
+    cat > /etc/systemd/system/ltstats_inventory.service << EOF
+[Unit]
+Description=LTstats inventory collector (SMART, filesystems, interfaces)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ltstats_inventory $1
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_DAC_READ_SEARCH
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+EOF
+    cat > /etc/systemd/system/ltstats_inventory.timer << EOF
+[Unit]
+Description=Run the LTstats inventory collector regularly
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+}
+
 write_agent_unit() { # DOMAIN PATHS
     {
         printf '[Unit]\nDescription=LTstats monitoring agent\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\n'

@@ -104,7 +104,67 @@ var charts = [
     { tab: 'disk', title: 'Disk space', series: [5], format: percent, max: 100 },
     { tab: 'disk', title: 'Disk IO', series: [8, 9], format: formatIO }
 ];
-var tabs = [['all', 'All'], ['cpu', 'CPU'], ['ram', 'RAM'], ['net', 'Network'], ['disk', 'Disk']];
+var tabs = [['all', 'All'], ['cpu', 'CPU'], ['ram', 'RAM'], ['net', 'Network'], ['disk', 'Disk'], ['hw', 'Hardware']];
+
+var table = (title, head, rows) => rows.length ? `<div class="panel"><h2>${title}</h2><div class="scroll"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div></div>` : '';
+var cells = values => `<tr>${values.map(v => `<td>${v === undefined || v === null ? '' : v}</td>`).join('')}</tr>`;
+var usageBar = share => `<div class="bar" style="width:10rem;display:inline-flex"><i style="width:${Math.min(100, share)}%;background:${share < 65 ? '#27ae60' : (share < 85 ? '#d08a2e' : '#c9302c')}"></i></div> ${share.toFixed(1)}%`;
+
+// summary of one smartctl JSON document
+function drive(d) {
+    var attributes = (d.ata_smart_attributes && d.ata_smart_attributes.table) || [], nvme = d.nvme_smart_health_information_log;
+    var raw = id => attributes.filter(a => a.id === id).reduce((sum, a) => sum + (parseInt(a.raw && a.raw.string) || 0), 0);
+    var errors = nvme ? nvme.media_errors : raw(5) + raw(187) + raw(197) + raw(198);
+    var wear = nvme ? nvme.percentage_used : null, wearAttribute = attributes.find(a => [177, 231, 233].includes(a.id));
+    if (!nvme && d.rotation_rate === 0 && wearAttribute)
+        wear = 100 - wearAttribute.value;
+    return {
+        name: (d.device && d.device.name) || '?', type: nvme ? 'NVMe' : (d.rotation_rate === 0 ? 'SSD' : (d.rotation_rate ? 'HDD' : '')),
+        hours: d.power_on_time && d.power_on_time.hours, temperature: d.temperature && d.temperature.current,
+        passed: d.smart_status && d.smart_status.passed, errors, wear, attributes, nvme
+    };
+}
+
+function renderInventory() {
+    var inv = state.data.inventory, element = $('inventory');
+    element.classList.toggle('hidden', !inv || !['all', 'hw', 'net', 'disk'].includes(state.tab));
+    if (!inv)
+        return;
+    var show = tab => state.tab === 'all' || state.tab === 'hw' || state.tab === tab;
+    var open = Array.from(element.querySelectorAll('details[open]')).map(d => d.dataset.drive);
+    var html = '';
+    if (show('hw') && (inv.hostname || inv.os))
+        html += table('System', ['Hostname', 'Operating system'], [cells([esc(inv.hostname || ''), esc(inv.os || '')])]);
+    if (show('net')) {
+        html += table('Network interfaces', ['Interface', 'State', 'MTU', 'MAC', 'Addresses'], (inv.interfaces || []).filter(i => i.ifname !== 'lo').map(i =>
+            cells([esc(i.ifname), esc(i.operstate || ''), esc(i.mtu || ''), esc(i.address || ''), (i.addr_info || []).map(a => esc(`${a.local}/${a.prefixlen}`)).join('<br>')])));
+        if (inv.source_ip)
+            html += `<div class="panel">Public address: ${esc(inv.source_ip)}</div>`;
+    }
+    if (show('disk')) {
+        html += table('Filesystems', ['Mount', 'Device', 'Type', 'Size', 'Used', 'Available', 'Usage'], (inv.disks || []).map(d =>
+            cells([esc(d.mount), esc(d.fs), esc(d.type), formatBytes(+d.size), formatBytes(+d.used), formatBytes(+d.avail), usageBar(100 * d.used / (+d.used + +d.avail || 1))])));
+        html += table('ZFS pools', ['Pool', 'Size', 'Allocated', 'Health'], (inv.pools || []).map(p => cells([esc(p.name), formatBytes(+p.size), formatBytes(+p.alloc), esc(p.health)])));
+        if (inv.mdstat)
+            html += `<div class="panel"><h2>Software RAID</h2><pre>${esc(inv.mdstat)}</pre></div>`;
+    }
+    var drives = (inv.smart || []).map(d => ({ ...drive(d), model: d.model_name, size: d.user_capacity && d.user_capacity.bytes }));
+    if (show('disk')) {
+        html += table('Drive health (SMART)', ['Drive', 'Model', 'Type', 'Size', 'Power-on hours', 'Temperature', 'Health', 'Errors', 'Wearout'], drives.map(d =>
+            cells([esc(d.name), esc(d.model || ''), d.type, d.size ? formatBytes(d.size) : '', esc(d.hours ?? ''), d.temperature === undefined ? '' : esc(d.temperature) + ' &deg;C',
+                d.passed === undefined ? '' : (d.passed ? '<span style="color:#4caf50">Passed</span>' : '<span style="color:#f44336">FAILING</span>'), esc(d.errors ?? ''), d.wear === null || d.wear === undefined ? '' : usageBar(+d.wear)])));
+        html += drives.map(d => {
+            var rows = d.nvme ? Object.entries(d.nvme).map(([key, value]) => cells([esc(key.replace(/_/g, ' ')), esc(value)])) :
+                d.attributes.map(a => cells([esc(a.id), esc(a.name), esc(a.value), esc(a.worst), esc(a.thresh), esc(a.raw ? a.raw.string : '')]));
+            return rows.length ? `<details class="panel" data-drive="${esc(d.name)}" ${open.includes(d.name) ? 'open' : ''}><summary>All SMART attributes of ${esc(d.name)}</summary><div class="scroll"><table><thead><tr>${(d.nvme ? ['Attribute', 'Value'] : ['ID', 'Attribute', 'Value', 'Worst', 'Threshold', 'Raw']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div></details>` : '';
+        }).join('');
+    }
+    if (show('hw'))
+        html += table('Temperatures', ['Sensor', 'Temperature'], (inv.temps || []).map(t => cells([esc(t.name), esc(t.c) + ' &deg;C'])));
+    if (inv.received)
+        html += `<p class="stats">Inventory collected ${new Date(inv.received * 1000).toLocaleString()}</p>`;
+    element.innerHTML = html;
+}
 
 function chartOptions(chart) {
     return {
@@ -218,6 +278,7 @@ function render() {
     $('title').textContent = document.title = `Statistics - ${state.data.details[0]}`;
     renderInfo();
     renderCharts();
+    renderInventory();
 }
 
 function updateToolbar() {

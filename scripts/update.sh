@@ -100,6 +100,13 @@ if [ -e /etc/systemd/system/ltstats_server.service ]; then
         update_server
     fi
 fi
-[ -e /etc/systemd/system/ltstats_agent.service ] && update_agent
+if [ -e /etc/systemd/system/ltstats_agent.service ]; then
+    update_agent
+    if [ -e /usr/local/bin/ltstats_inventory ]; then
+        matches /usr/local/bin/ltstats_inventory inventory.sh || download inventory.sh /usr/local/bin/ltstats_inventory 755
+    else
+        echo "To collect SMART data and network interfaces, run the install command from the admin area again on this system."
+    fi
+fi
 remove_old_ntp_client
 exit $FAILED

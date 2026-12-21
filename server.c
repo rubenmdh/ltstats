@@ -307,6 +307,9 @@ close_fds_alloc_err:
                         char state_file[40];
                         alert_state_file(state_file, details[details_pos].public_token);
                         unlink(state_file);
+                        char inventory_name[48];
+                        snprintf(inventory_name, sizeof(inventory_name), "inv_%.32s.json", details[details_pos].public_token);
+                        unlink(inventory_name);
                         ++pos;
                     }
                 }
@@ -897,6 +900,8 @@ success:
             }
             goto cont;
         }
+        if (http_buf_compare("POST /", "inventory"))
+            goto fork;
         if (http_buf_compare("POST ", "/admin")) {
 admin:;
             if ((uint32)len <= strlen("GET /admin/ HTTP/1.1\r\nHost:\r\n\r\n"))

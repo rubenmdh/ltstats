@@ -21,4 +21,14 @@ chmod 600 /etc/monitoring_token
 write_agent_unit "$DOMAIN" "$ADDITIONAL_PATHS"
 systemctl enable --now ltstats_agent
 
+if [ "$OPTION" != "no-inventory" ]; then
+    download inventory.sh /usr/local/bin/ltstats_inventory 755
+    write_inventory_units "$DOMAIN"
+    systemctl enable --now ltstats_inventory.timer
+    systemctl start --no-block ltstats_inventory.service
+    command -v smartctl > /dev/null || echo "Install smartmontools to see the drive health (SMART)."
+else
+    systemctl disable --now ltstats_inventory.timer 2> /dev/null
+fi
+
 echo "The LTstats agent has been installed, the first statistics will be visible in about a minute."

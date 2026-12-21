@@ -12,7 +12,7 @@ REPO=${2:-rubenmdh/ltstats}
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp "$DIST"/ltstats_agent_* "$DIST"/ltstats_server_* "$OUT/"
-cp "$ROOT/apexcharts.min.js" "$ROOT/notify.sh" "$OUT/"
+cp "$ROOT/apexcharts.min.js" "$ROOT/notify.sh" "$ROOT/inventory.sh" "$OUT/"
 cp "$ROOT/status-source.html" "$OUT/status.html"
 cp "$ROOT/monitor-source.html" "$OUT/monitor.html"
 
