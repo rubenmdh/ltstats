@@ -438,6 +438,12 @@ bool is_logged_in(void) {
     return token && session_valid(token);
 }
 
+// defined further down, used by the checks
+bool is_muted(const char *public_token);
+void save_alert_state(const char *public_token, const void *state, size_t len);
+void notify(json_object *exec, const char *name, char *public_token, char *type, bool still_met, uint64 value);
+#include "checks.c"
+
 #include "web.c"
 
 /*
@@ -739,6 +745,10 @@ int main(int argc, char **argv) {
         return 3;
     if (!pid)
         notifications_proc();
+    if ((pid = fork()) == -1)
+        return 3;
+    if (!pid)
+        checks_proc();
     proc = PROC_WEB;
     data_json_changed = (void *)((uint8 *)monitoring_reload + CACHELINE);
     admin_proc = (void *)((uint8 *)monitoring_reload + CACHELINE + CACHELINE);

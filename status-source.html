@@ -57,7 +57,7 @@ footer { text-align: center; margin-top: 1rem; color: var(--muted); font-size: .
 </div>
 <div id="traffic" class="panel">Loading traffic data...</div>
 <div id="list" class="panel"><div class="loading">Loading monitors data...</div></div>
-<div id="checks"></div>
+<div id="checks" class="panel" style="display:none"></div>
 <footer>Powered by <a href="https://ltstats.de">LTstats</a> &middot; <a href="https://github.com/rubenmdh/ltstats">this fork</a></footer>
 <script>
 var page = window.location.pathname.replace(/^\/|\/$/g, '');
@@ -205,6 +205,18 @@ function update(data) {
     var offline = data.monitors.filter(isOffline).length;
     $('last').textContent = `Last updated: ${new Date().toLocaleTimeString()} | Monitors: ${data.monitors.length} (${offline} offline)`;
     render();
+    renderChecks();
+}
+
+// [id, name, up (null: no result yet), latency in ms or null, availability over 30 days or null]
+function renderChecks() {
+    var filter = $('filter').value.toLowerCase();
+    var checks = (response && response.checks || []).filter(c => c[1].toLowerCase().includes(filter));
+    $('checks').style.display = checks.length ? '' : 'none';
+    $('checks').innerHTML = '<table><thead><tr><th>Service check</th><th>Status</th><th>Latency</th><th>Availability (30 days)</th></tr></thead><tbody>' +
+        checks.map(([id, name, up, latency, availability]) => `<tr class="${up === false ? 'offline' : ''}"><td class="name"><a href="/monitor/${esc(id)}"><span class="dot"></span>${esc(name)}</a></td>` +
+            `<td class="${up === false ? 'red' : 'green'}">${up === null ? 'Pending' : (up ? 'Up' : 'Down')}</td><td>${latency === null ? '' : latency.toFixed(1) + ' ms'}</td>` +
+            `<td>${availability === null ? '' : availability.toFixed(3) + '%'}</td></tr>`).join('') + '</tbody></table>';
 }
 
 function fetchData() {
@@ -231,7 +243,7 @@ $('list').addEventListener('click', event => {
     sort[view] = [column, sort[view][0] === column ? -sort[view][1] : 1];
     render();
 });
-$('filter').addEventListener('input', render);
+$('filter').addEventListener('input', () => { render(); renderChecks(); });
 $('refresh').addEventListener('click', fetchData);
 document.addEventListener('visibilitychange', () => document.visibilityState !== 'hidden' && fetchData());
 setInterval(() => document.visibilityState !== 'hidden' && fetchData(), 20000);

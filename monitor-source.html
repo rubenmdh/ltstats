@@ -274,7 +274,41 @@ function renderInfo() {
     $('notes').classList.toggle('hidden', !data.notes);
 }
 
+// ping and TCP checks use the same page with one latency chart
+var latencyChart;
+
+function renderCheck() {
+    var data = state.data, check = data.check;
+    $('title').textContent = document.title = `Statistics - ${check.name}`;
+    $('top').className = check.up === false ? 'offline' : '';
+    $('offline-text').textContent = check.up === false ? 'Down' : '';
+    var items = [];
+    var item = (title, value) => items.push(`<div><b>${title}</b>${value}</div>`);
+    item('Check', check.type === 'tcp' ? 'TCP port' : 'Ping');
+    if (check.target)
+        item('Target', esc(check.target));
+    item('Current latency', check.latency === null ? '-' : check.latency.toFixed(1) + ' ms');
+    if (data.uptime)
+        item(`Availability since ${formatDate(data.uptime[1])}`, percent(data.uptime[0]));
+    if (data.availability !== undefined)
+        item('Availability in this period', percent(data.availability));
+    $('info').innerHTML = items.join('');
+    ['tabs', 'peaks', 'current', 'notes', 'inventory'].forEach(element => $(element).classList.add('hidden'));
+    charts.forEach(chart => chart.element.classList.add('hidden'));
+    if (!latencyChart) {
+        var element = document.createElement('div');
+        element.className = 'panel';
+        element.innerHTML = '<h2>Latency (gaps: no answer)</h2><div></div>';
+        $('charts').appendChild(element);
+        latencyChart = new ApexCharts(element.lastChild, chartOptions({ format: v => v.toFixed(1) + ' ms' }));
+        latencyChart.render();
+    }
+    latencyChart.updateOptions({ series: [{ name: 'Latency', data: Object.entries(data.data).map(([t, v]) => [t * 1000, v]) }], colors: ['#2e6da4'] });
+}
+
 function render() {
+    if (state.data.check)
+        return renderCheck();
     $('title').textContent = document.title = `Statistics - ${state.data.details[0]}`;
     renderInfo();
     renderCharts();

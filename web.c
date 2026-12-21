@@ -337,10 +337,10 @@ Output json:
 */
 
 void api_page(void) {
-    json_object *page_name, *page_monitors, *response, *response_monitors, *traffic, *uptimes;
+    json_object *page_name, *page_monitors, *response, *response_monitors, *traffic, *uptimes, *response_checks;
     bool admin = is_logged_in();
     uint8 state = get_page_from_buf(strlen("GET /api/page/"), &page_name, &page_monitors, admin);
-    if (state == PAGE_ERROR || state == PAGE_PERMISSION_ERROR || !(response = json_object_new_object()) || !(response_monitors = json_object_new_array()) || !(traffic = json_object_new_array()) || json_object_object_add(response, "name", page_name) || json_object_object_add(response, "monitors", response_monitors) || json_object_object_add(response, "traffic", traffic) || !(uptimes = json_object_new_object()) || json_object_object_add(response, "uptime", uptimes))
+    if (state == PAGE_ERROR || state == PAGE_PERMISSION_ERROR || !(response = json_object_new_object()) || !(response_monitors = json_object_new_array()) || !(traffic = json_object_new_array()) || json_object_object_add(response, "name", page_name) || json_object_object_add(response, "monitors", response_monitors) || json_object_object_add(response, "traffic", traffic) || !(uptimes = json_object_new_object()) || json_object_object_add(response, "uptime", uptimes) || !(response_checks = json_object_new_array()) || json_object_object_add(response, "checks", response_checks))
         return;
     uint32 now = time(NULL);
     uint64 rx = 0, tx = 0;
@@ -348,6 +348,11 @@ void api_page(void) {
         for (uint32 pos = 0, count = json_object_array_length(page_monitors); pos < count; ++pos) {
             json_object *public_id = json_object_array_get_idx(page_monitors, pos), *monitor_info, *monitor_name;
             const char *public_id_str;
+            check_t check;
+            if (json_object_is_type(public_id, json_type_string) && find_check(json_object_get_string(public_id), &check)) {
+                json_object_array_add(response_checks, get_check_summary(json_object_get_string(public_id), &check));
+                continue;
+            }
             if (!json_object_is_type(public_id, json_type_string) || json_object_get_string_len(public_id) != 32 || !(public_id_str = json_object_get_string(public_id)) ||
                 !json_object_object_get_ex(monitors, public_id_str, &monitor_info) ||
                 !(monitor_name = json_object_array_get_idx(monitor_info, 1)) || !json_object_is_type(monitor_name, json_type_string))
@@ -366,6 +371,14 @@ void api_page(void) {
             }
             api_page_add_element(response_monitors, uptimes, &rx, &tx, monitor_name, public_id, public_id_str, now, (int32)pos, admin);
             ++pos;
+        }
+        json_object *checks;
+        if (json_object_object_get_ex(data_json, "checks", &checks) && json_object_is_type(checks, json_type_object)) {
+            json_object_object_foreach(checks, check_id, check_array) {
+                check_t check;
+                if (is_check_id(check_id) && parse_check(check_array, &check))
+                    json_object_array_add(response_checks, get_check_summary(check_id, &check));
+            }
         }
     }
 #pragma GCC diagnostic pop
@@ -423,6 +436,20 @@ uint32 period_to_elements(const char *period) {
         IF_SHOULD_SHOW(i_to_id_uint[i]) json_object_array_add(to, json_object_new_uint64(data_uint)); \
 
 #define MAX_BACK 10000
+
+// period: "{PERIOD}/{BACK}" as in api_data()
+void api_check(const char *id, const check_t *check, char *period, bool admin) {
+    char *slash = memchr(period, '/', 4);
+    if (!slash)
+        return;
+    *slash = '\0';
+    uint32 minutes = period_to_elements(period), back = strtoul(slash + 1, NULL, 10);
+    if (!minutes || back > MAX_BACK)
+        return;
+    json_object *response = get_check_history(id, check, minutes * 60, back, admin);
+    if (response)
+        client_write_json(response);
+}
 void api_data(void) {
     const uint8 i_to_id_percent[] = { SHOULD_HIDE_CPU_USAGE, SHOULD_HIDE_CPU_IOWAIT, SHOULD_HIDE_CPU_STEAL, SHOULD_HIDE_RAM_USAGE, SHOULD_HIDE_SWAP_USAGE, SHOULD_HIDE_DISK_USAGE };
     const uint8 i_to_id_uint[] = { SHOULD_HIDE_NET, SHOULD_HIDE_NET, SHOULD_HIDE_IO, SHOULD_HIDE_IO };
@@ -436,6 +463,11 @@ void api_data(void) {
     monitor_details_t *monitor = get_monitor_details_by_public(public_id);
     json_object *monitor_obj, *name, *response, *details_json, *max_json, *avg_json, *traffic_json = NULL, *io_json = NULL, *data_json, *hidden_json, *notes;
     bool admin = is_logged_in();
+    check_t check;
+    if (!monitor && find_check(public_id, &check)) {
+        api_check(public_id, &check, period, admin);
+        return;
+    }
     if (!monitor || !json_object_object_get_ex(monitors, public_id, &monitor_obj) || !json_object_is_type(monitor_obj, json_type_array) || !(name = json_object_array_get_idx(monitor_obj, 1)) || !json_object_is_type(name, json_type_string) || !(notes = json_object_array_get_idx(monitor_obj, 3)))
         return;
     if (json_object_is_type(notes, json_type_array)) {
@@ -630,7 +662,10 @@ void process_request(void) {
         for (uint8 i = 0; i < 32; ++i)
             if (!isxdigit(public_id[i]))
                 goto not_found;
-        if (get_monitor_details_by_public(public_id)) {
+        check_t check;
+        char id[33] = { 0 };
+        memcpy(id, public_id, 32);
+        if (get_monitor_details_by_public(public_id) || find_check(id, &check)) {
             client_http_sendfile(monitor_page_fd, "text/html; charset=UTF-8");
             return;
         }
