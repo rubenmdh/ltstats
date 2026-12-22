@@ -22,7 +22,7 @@ h1 .right { margin-left: auto; font-size: 1.1rem; }
 .info { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: 10px; font-size: .9rem; }
 .info b { display: block; color: var(--muted); font-size: .75rem; font-weight: normal; margin-bottom: 2px; }
 #notes { white-space: pre-wrap; }
-.bar-row { display: flex; gap: 8px; align-items: center; font-size: .8rem; }
+.bar-row { display: flex; gap: 8px; align-items: center; font-size: .8rem; max-width: 32rem; }
 .bar-row span:first-child { width: 4.5rem; }
 .bar-row span:last-child { width: 4.5rem; text-align: right; }
 .bar { flex: 1; display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--track); }
@@ -201,12 +201,13 @@ function currentValue(index) {
 
 function renderCharts() {
     var points = Object.entries(state.data.data);
+    var visibleSeries = chart => chart.series.filter(i => position(i) !== -1);
+    // all panels get their final size first: a chart takes its width from the panel it is drawn into
+    charts.forEach(chart => chart.element.classList.toggle('hidden', !(visibleSeries(chart).length && (state.tab === 'all' || state.tab === chart.tab))));
     charts.forEach(chart => {
-        var visible = chart.series.filter(i => position(i) !== -1);
-        var shown = visible.length && (state.tab === 'all' || state.tab === chart.tab);
-        chart.element.classList.toggle('hidden', !shown);
-        if (!shown)
+        if (chart.element.classList.contains('hidden'))
             return;
+        var visible = visibleSeries(chart);
         if (!chart.apex) {
             chart.apex = new ApexCharts(chart.element.querySelector('.plot'), chartOptions(chart));
             chart.apex.render();
