@@ -8,9 +8,28 @@ need_root
 ARCH=$(arch) || exit 1
 FAILED=0
 
+server_data() {
+    sed -n 's/^ExecStart=\S* "\{0,1\}\([^" ]*\)"\{0,1\} .*/\1/p' /etc/systemd/system/ltstats_server.service
+}
+
+# A release can change only the web files, so the binary alone doesn't say whether there is something to update
+server_current() {
+    local data file
+    matches /bin/ltstats_server "ltstats_server_$ARCH" || return 1
+    data=$(server_data)
+    matches "$data/apexcharts.min.js" apexcharts.min.js || return 1
+    if [ -z "$LEAVE_HTML" ]; then
+        for file in status.html monitor.html admin.html; do
+            matches "$data/$file" "$file" || return 1
+        done
+    fi
+    # a customized notify.sh is kept, the released one is then next to it
+    matches "$data/notify.sh" notify.sh || matches "$data/notify.sh.new" notify.sh
+}
+
 update_server() {
     local unit=/etc/systemd/system/ltstats_server.service data port backup staging file
-    data=$(sed -n 's/^ExecStart=\S* "\{0,1\}\([^" ]*\)"\{0,1\} .*/\1/p' "$unit")
+    data=$(server_data)
     port=$(sed -n 's/^ExecStart=.* \([0-9]*\)$/\1/p' "$unit")
     port=${port:-9999}
     [ -f "$data/data.json" ] || die "Could not find the data directory in $unit."
@@ -95,7 +114,7 @@ update_agent() {
 }
 
 if [ -e /etc/systemd/system/ltstats_server.service ]; then
-    if matches /bin/ltstats_server "ltstats_server_$ARCH"; then
+    if server_current; then
         echo "The server is already up to date."
     else
         update_server
