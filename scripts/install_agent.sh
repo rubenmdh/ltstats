@@ -20,6 +20,7 @@ chown ltstats /etc/monitoring_token
 chmod 600 /etc/monitoring_token
 write_agent_unit "$DOMAIN" "$ADDITIONAL_PATHS"
 systemctl enable --now ltstats_agent
+write_update_command
 
 if [ "$OPTION" != "no-inventory" ]; then
     download inventory.sh /usr/local/bin/ltstats_inventory 755

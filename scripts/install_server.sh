@@ -30,10 +30,7 @@ for file in status.html monitor.html admin.html apexcharts.min.js; do
     download "$file" "$DATA/$file" 600
 done
 download notify.sh "$DATA/notify.sh" 700
-download update.sh /usr/local/sbin/ltstats-update.release 600
-printf '#!/bin/sh\n# Updates the LTstats server/agent on this machine to the latest release\ntmp=$(mktemp) && curl -fsSL "https://github.com/%s/releases/latest/download/update.sh" -o "$tmp" && bash "$tmp" "$@"\nrm -f "$tmp"\n' "$REPO" > /usr/local/sbin/ltstats-update
-chmod 755 /usr/local/sbin/ltstats-update
-rm -f /usr/local/sbin/ltstats-update.release
+write_update_command
 
 if [ ! -e "$DATA/data.json" ]; then
     printf '{"time":%s,"hash":"%s","monitors":{},"pages":{"main":["Main page",true,[]]},"hide":[],"notifications":{"every":60,"sample":30},"copy":""}' \

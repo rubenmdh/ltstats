@@ -110,4 +110,7 @@ if [ -e /etc/systemd/system/ltstats_agent.service ]; then
     fi
 fi
 remove_old_ntp_client
+if [ -e /etc/systemd/system/ltstats_server.service ] || [ -e /etc/systemd/system/ltstats_agent.service ]; then
+    write_update_command
+fi
 exit $FAILED

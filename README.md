@@ -57,7 +57,7 @@ Then add a monitor in the admin area and use "Copy command" to get the install c
 **To save settings, new monitors and so on, click "Save" at the top of the admin area.**
 
 ## Upgrading
-Run `ltstats-update` as root (server first, then the agents). It backs up the data directory, verifies the downloads, restarts and rolls back if the new version doesn't start. A customized `notify.sh` is kept; set `LEAVE_HTML=1` to also keep customized web pages.
+Run `ltstats-update` as root (server first, then the agents). It backs up the data directory, verifies the downloads, restarts and rolls back if the new version doesn't start. A customized `notify.sh` is kept; set `LEAVE_HTML=1` to also keep customized web pages. If `ltstats-update` is missing (systems upgraded with version 1.4.0), use the command below once.
 
 To switch an installation of the upstream project to this fork:
 ```sh
@@ -141,5 +141,5 @@ The data directory contains one append-only file per monitor (40 bytes per minut
 Only the server, and without ping checks unless the container allows them. There is no published image of this fork; build it after `make && ./release.sh VERSION` with `docker build -t ltstats .`. Mount a volume at `/status`, forward port 8080 and set up a reverse proxy. `ADMIN_PASSWORD` sets the initial password (otherwise a random one is printed once); `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_SENDTO` configure e-mail.
 
 ## Uninstalling
-- Agent: `systemctl disable --now ltstats_agent ltstats_inventory.timer; rm /etc/systemd/system/ltstats_agent.service /etc/systemd/system/ltstats_inventory.* /etc/monitoring_token /bin/ltstats_agent /usr/local/bin/ltstats_inventory`
-- Server: `systemctl disable --now ltstats_server; rm /etc/systemd/system/ltstats_server.service /bin/ltstats_server /etc/sysctl.d/60-ltstats-ping.conf` (and the data directory, if you want to)
+- Agent: `systemctl disable --now ltstats_agent ltstats_inventory.timer; rm /etc/systemd/system/ltstats_agent.service /etc/systemd/system/ltstats_inventory.* /etc/monitoring_token /bin/ltstats_agent /usr/local/bin/ltstats_inventory /usr/local/sbin/ltstats-update`
+- Server: `systemctl disable --now ltstats_server; rm /etc/systemd/system/ltstats_server.service /bin/ltstats_server /etc/sysctl.d/60-ltstats-ping.conf /usr/local/sbin/ltstats-update` (and the data directory, if you want to)

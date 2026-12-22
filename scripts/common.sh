@@ -49,6 +49,12 @@ download() { # NAME DESTINATION MODE
     rm -f "$tmp"
 }
 
+# ltstats-update always fetches the updater of the latest release
+write_update_command() {
+    printf '#!/bin/sh\n# Updates the LTstats server/agent on this machine to the latest release\ntmp=$(mktemp) && curl -fsSL "https://github.com/%s/releases/latest/download/update.sh" -o "$tmp" && bash "$tmp" "$@"\nrm -f "$tmp"\n' "$REPO" > /usr/local/sbin/ltstats-update
+    chmod 755 /usr/local/sbin/ltstats-update
+}
+
 create_user() {
     id ltstats > /dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin ltstats || die "Creating the ltstats user failed."
 }
