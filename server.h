@@ -21,6 +21,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #include "include.h"
 #include "config.h"
+#include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -54,12 +56,13 @@ typedef void (*sighandler_t)(int);
 #define CACHELINE 64
 #define http_buf_compare(s1, s) (((uint16)len >= strlen(s1) + strlen(s)) && !memcmp(http_buf + strlen(s1), SLEN(s)))
 #define SECTOR_SIZE 512
+#define SECURITY_HEADERS "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'\r\n"
 
-_Atomic int32 children;
+int32 children; // accessed with __atomic builtins only (clang rejects them on _Atomic types)
 
-_Atomic bool *data_json_changed;
-_Atomic uint32 *monitoring_reload;
-_Atomic bool *admin_proc;
+bool *data_json_changed;
+uint32 *monitoring_reload;
+bool *admin_proc;
 
 typedef struct {
     char token[33];
@@ -73,6 +76,10 @@ typedef struct {
     uint64 tx_total;
     uint64 sectors_read_total;
     uint64 sectors_written_total;
+    uint64 samples; // number of datapoints in the file, for the uptime percentage
+    uint32 first_time;
+    uint32 hide_mask; // SHOULD_HIDE_* bits that apply to visitors who are not logged in
+    uint32 share_mask; // SHARE_* bits: inventory sections visitors may see
     bool public;
 } monitor_details_t;
 
@@ -115,9 +122,18 @@ enum {
     SHOULD_HIDE_NET = 15,
     SHOULD_HIDE_IO = 16
 };
-bool should_hide[17];
-const char *admin_hash;
-int client, status_page_fd, monitor_page_fd, admin_page_fd, favicon_ico_fd;
+static const char *const hide_names[] = { "TOTAL_IO", "TOTAL_TRAFFIC", "KERNEL", "CPU_MODEL", "CPU_CORES", "UPTIME", "CPU_USAGE", "CPU_IOWAIT", "CPU_STEAL", "RAM_SIZE", "RAM_USAGE", "SWAP_SIZE", "SWAP_USAGE", "DISK_SIZE", "DISK_USAGE", "NET", "IO" };
+static const char *const share_names[] = { "SYSTEM", "SMART", "DISKS", "INTERFACES", "IPS", "SENSORS" };
+enum {
+    SHARE_SYSTEM = 1,
+    SHARE_SMART = 2,
+    SHARE_DISKS = 4,
+    SHARE_INTERFACES = 8,
+    SHARE_IPS = 16,
+    SHARE_SENSORS = 32
+};
+uint32 global_hide_mask;
+int client, status_page_fd, monitor_page_fd, admin_page_fd, favicon_ico_fd, apexcharts_fd;
 int32 len;
 
 uint32 details_count = 0, close_fds_count = 0;

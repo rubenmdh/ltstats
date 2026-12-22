@@ -105,6 +105,7 @@ json_object *load_json_file(char *name) {
 
 void load_totals(monitor_details_t *monitor) { // http_buf is used even though this is no HTTP, but this isn't problematic
     monitor->rx_total = monitor->tx_total = monitor->sectors_read_total = monitor->sectors_written_total = 0;
+    monitor->samples = monitor->first_time = 0;
     uint32 file_len = fd_size(monitor->fd), pos = 0;
     int32 read_len;
     if (!file_len) // problematic in case fstat failed, but not much else to do here...
@@ -114,6 +115,8 @@ void load_totals(monitor_details_t *monitor) { // http_buf is used even though t
         pos += count * sizeof(stats_t);
         for (uint16 i = 0; i < count; ++i) {
             stats_t *element = (stats_t *)http_buf + i;
+            if (!monitor->samples++)
+                monitor->first_time = element->time;
             monitor->rx_total += element->rx_bytes;
             monitor->tx_total += element->tx_bytes;
             monitor->sectors_read_total += element->read_sectors;
@@ -121,12 +124,6 @@ void load_totals(monitor_details_t *monitor) { // http_buf is used even though t
         }
     }
 }
-
-#define HIDE_KEY_CASE(_str, _key) \
-    if (key_len == strlen(_str) && !memcmp(_str, key_str, strlen(_str))) { \
-        should_hide[_key] = true; \
-        continue; \
-    } else
 
 #define MONITORS_FOREACH \
     _Pragma("GCC diagnostic push") \
@@ -146,7 +143,27 @@ void load_totals(monitor_details_t *monitor) { // http_buf is used even though t
     _Pragma("GCC diagnostic pop")
 
 
-// if parse_data_json() returns false, you MAY NOT access data_json, monitors, status_pages and admin_hash. details and close_fds should be safe to access in any case.
+#include "auth.c"
+
+static void alert_state_file(char name[40], const char *public_token);
+void load_alert_state(const char *public_token, void *state, size_t len);
+
+// Turns an array of names into a bit mask of their positions in names
+bool parse_name_list(json_object *array, const char *const *names, uint8 names_count, uint32 *mask) {
+    *mask = 0;
+    for (size_t i = 0, count = json_object_array_length(array); i < count; ++i) {
+        const char *str = json_object_get_string(json_object_array_get_idx(array, i));
+        uint8 y = 0;
+        while (y < names_count && (!str || strcmp(str, names[y])))
+            ++y;
+        if (y == names_count)
+            return false;
+        *mask |= 1u << y;
+    }
+    return true;
+}
+
+// if parse_data_json() returns false, you MAY NOT access data_json, monitors and status_pages. details and close_fds should be safe to access in any case.
 bool parse_data_json(void) {
     if (data_json)
         json_object_put(data_json);
@@ -177,6 +194,7 @@ bool parse_data_json(void) {
                 } else {
                     new_details[current_details_pos].fd = open_with_retries(token_str, O_RDWR | O_CREAT | O_APPEND);
                     memset(&new_details[current_details_pos].notification_sent, 0, sizeof(new_details[current_details_pos].notification_sent));
+                    load_alert_state(key, new_details[current_details_pos].notification_sent, sizeof(new_details[current_details_pos].notification_sent));
                 }
         MONITORS_FOREACH_END
         if (notification_details) {
@@ -189,37 +207,11 @@ bool parse_data_json(void) {
         notification_details = new_details;
         return true;
     }
-    if (!json_object_object_get_ex(data_json, "hash", &tmp_json) || !json_object_is_type(tmp_json, json_type_string) || json_object_get_string_len(tmp_json) != 64 || !(admin_hash = json_object_get_string(tmp_json)) ||
-        !json_object_object_get_ex(data_json, "pages", &status_pages) || !json_object_is_type(status_pages, json_type_object) ||
+    if (!json_object_object_get_ex(data_json, "pages", &status_pages) || !json_object_is_type(status_pages, json_type_object) ||
         !json_object_object_get_ex(data_json, "hide", &tmp_json) || !json_object_is_type(tmp_json, json_type_array))
         return false;
-    memset(should_hide, 0, sizeof(should_hide));
-    uint8 len = json_object_array_length(tmp_json);
-    for (uint8 i = 0; i < len; ++i) {
-        json_object *key = json_object_array_get_idx(tmp_json, i);
-        const char *key_str;
-        uint8 key_len;
-        if (!key || !json_object_is_type(key, json_type_string) || !(key_len = json_object_get_string_len(key)) || !(key_str = json_object_get_string(key)))
-            return false;
-        HIDE_KEY_CASE("TOTAL_IO", SHOULD_HIDE_TOTAL_IO)
-        HIDE_KEY_CASE("TOTAL_TRAFFIC", SHOULD_HIDE_TOTAL_TRAFFIC)
-        HIDE_KEY_CASE("KERNEL", SHOULD_HIDE_KERNEL)
-        HIDE_KEY_CASE("CPU_MODEL", SHOULD_HIDE_CPU_MODEL)
-        HIDE_KEY_CASE("CPU_CORES", SHOULD_HIDE_CPU_CORES)
-        HIDE_KEY_CASE("UPTIME", SHOULD_HIDE_UPTIME)
-        HIDE_KEY_CASE("CPU_USAGE", SHOULD_HIDE_CPU_USAGE)
-        HIDE_KEY_CASE("CPU_IOWAIT", SHOULD_HIDE_CPU_IOWAIT)
-        HIDE_KEY_CASE("CPU_STEAL", SHOULD_HIDE_CPU_STEAL)
-        HIDE_KEY_CASE("RAM_SIZE", SHOULD_HIDE_RAM_SIZE)
-        HIDE_KEY_CASE("RAM_USAGE", SHOULD_HIDE_RAM_USAGE)
-        HIDE_KEY_CASE("SWAP_SIZE", SHOULD_HIDE_SWAP_SIZE)
-        HIDE_KEY_CASE("SWAP_USAGE", SHOULD_HIDE_SWAP_USAGE)
-        HIDE_KEY_CASE("DISK_SIZE", SHOULD_HIDE_DISK_SIZE)
-        HIDE_KEY_CASE("DISK_USAGE", SHOULD_HIDE_DISK_USAGE)
-        HIDE_KEY_CASE("NET", SHOULD_HIDE_NET)
-        HIDE_KEY_CASE("IO", SHOULD_HIDE_IO)
-        return false; // if none of the cases matches
-    }
+    if (!parse_name_list(tmp_json, hide_names, sizeof(hide_names) / sizeof(*hide_names), &global_hide_mask))
+        return false;
     monitor_details_t *new_details = NULL;
     if (new_details_count && !(new_details = malloc(new_details_count * sizeof(monitor_details_t))))
         return false;
@@ -235,6 +227,15 @@ bool parse_data_json(void) {
         memcpy(new_details[current_details_pos].token, token_str, 33); // also copy nullbyte
         memcpy(new_details[current_details_pos].public_token, key, 33); // also copy nullbyte
         new_details[current_details_pos].public = json_object_get_boolean(is_public);
+        // a monitor may have its own list of hidden values; otherwise public ones show everything and private ones follow the global list
+        json_object *own_list = json_object_array_get_idx(val, 6);
+        if (!own_list || !json_object_is_type(own_list, json_type_array) ||
+            !parse_name_list(own_list, hide_names, sizeof(hide_names) / sizeof(*hide_names), &new_details[current_details_pos].hide_mask))
+            new_details[current_details_pos].hide_mask = json_object_get_boolean(is_public) ? 0 : global_hide_mask;
+        new_details[current_details_pos].share_mask = 0;
+        own_list = json_object_array_get_idx(val, 7);
+        if (own_list && json_object_is_type(own_list, json_type_array))
+            parse_name_list(own_list, share_names, sizeof(share_names) / sizeof(*share_names), &new_details[current_details_pos].share_mask);
         monitor_details_t *tmp_monitor;
         if ((tmp_monitor = get_monitor_details_by_private(token_str))) {
             new_details[current_details_pos].fd = tmp_monitor->fd;
@@ -243,6 +244,8 @@ bool parse_data_json(void) {
             new_details[current_details_pos].tx_total = tmp_monitor->tx_total;
             new_details[current_details_pos].sectors_read_total = tmp_monitor->sectors_read_total;
             new_details[current_details_pos].sectors_written_total = tmp_monitor->sectors_written_total;
+            new_details[current_details_pos].samples = tmp_monitor->samples;
+            new_details[current_details_pos].first_time = tmp_monitor->first_time;
             if (new_details[current_details_pos].was_online) {
                 new_details[current_details_pos].time_diff = tmp_monitor->time_diff;
                 memcpy(&new_details[current_details_pos].details, &tmp_monitor->details, sizeof(details_t));
@@ -301,6 +304,12 @@ close_fds_alloc_err:
                         close_fds[pos].fd = details[details_pos].fd;
                         close_fds[pos].close_at = monotonic_time.tv_sec + 30;
                         unlink(details[details_pos].token);
+                        char state_file[40];
+                        alert_state_file(state_file, details[details_pos].public_token);
+                        unlink(state_file);
+                        char inventory_name[48];
+                        snprintf(inventory_name, sizeof(inventory_name), "inv_%.32s.json", details[details_pos].public_token);
+                        unlink(inventory_name);
                         ++pos;
                     }
                 }
@@ -339,20 +348,22 @@ void check_close_fds(void) {
 bool client_write_len(const char *s, uint32 l) {
     uint32 pos = 0;
     int32 tmp;
-    while (sock_ready(client, false, 5) && (tmp = write(client, s + pos, l - pos)) > 0 && (pos += tmp) < l);
+    while (sock_ready(client, false, 2000) && (tmp = write(client, s + pos, l - pos)) > 0 && (pos += tmp) < l);
     return pos == l;
 }
 
 bool client_sendfile(int fd, uint32 len) {
     off_t pos = 0;
-    while (sock_ready(client, false, 5) && sendfile(client, fd, (off_t *)&pos, len - pos) > 0 && pos < len);
+    while (sock_ready(client, false, 2000) && sendfile(client, fd, (off_t *)&pos, len - pos) > 0 && pos < len);
     return pos == len;
 }
 
-void client_http_sendfile(int fd) {
+void client_http_sendfile(int fd, const char *content_type) {
     uint16 len = 0;
     uint32 file_size = fd_size(fd);
-    str_append(http_buf, &len, "HTTP/1.1 200\r\nContent-Type: text/html; charset=UTF-8\r\nConnection: close\r\nContent-Length: ");
+    str_append(http_buf, &len, "HTTP/1.1 200\r\n" SECURITY_HEADERS "Content-Type: ");
+    str_append(http_buf, &len, content_type);
+    str_append(http_buf, &len, "\r\nConnection: close\r\nContent-Length: ");
     str_append_uint(http_buf, &len, file_size);
     str_append(http_buf, &len, "\r\n\r\n");
     if (!client_write_len(http_buf, len))
@@ -364,7 +375,7 @@ void client_write_json(json_object *json) {
     size_t json_len;
     const char *json_str = json_object_to_json_string_length(json, JSON_C_TO_STRING_PLAIN, &json_len);
     uint16 len = 0;
-    str_append(http_buf, &len, "HTTP/1.1 200\r\nContent-Type: application/json\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: ");
+    str_append(http_buf, &len, "HTTP/1.1 200\r\n" SECURITY_HEADERS "Content-Type: application/json\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Length: ");
     str_append_uint(http_buf, &len, json_len);
     str_append(http_buf, &len, "\r\n\r\n");
     if (json_len + len > sizeof(http_buf)) {
@@ -386,25 +397,52 @@ uint16 get_http_body(void) {
     return 0;
 }
 
-bool is_logged_in(void) {    
-    bool searching_colon = false;
-    for (uint16 http_buf_pos = strlen("GET / HTTP/1.1\r\n"); http_buf_pos < len; ++http_buf_pos) {
-        if (searching_colon) {
-            if (http_buf[http_buf_pos] == '\n') // invalid HTTP
-                return false;
-            if (http_buf[http_buf_pos] == ':') {
-                if ((uint32)len < http_buf_pos + 64 + strlen("hash=\r\n\r\n"))
-                    return false;
-                ++http_buf_pos;
-                if (http_buf[http_buf_pos] == ' ')
-                    ++http_buf_pos;
-                return !memcmp(http_buf + http_buf_pos, SLEN("hash=")) && !memcmp(http_buf + http_buf_pos + strlen("hash="), admin_hash, 64);
-            }
-        } else if (http_buf[http_buf_pos - 3] == '\n' && tolower(http_buf[http_buf_pos - 2]) == 'c' && tolower(http_buf[http_buf_pos - 1]) == 'o' && tolower(http_buf[http_buf_pos]) == 'o') // \ncoo, must be cookie:
-            searching_colon = true;
+// Returns a pointer to the value of a request header (name in lower case, including the colon) and its length
+const char *find_header(const char *name, uint16 *value_len) {
+    uint16 name_len = strlen(name);
+    for (int32 pos = 1; pos + name_len < len; ++pos) {
+        if (http_buf[pos - 1] != '\n')
+            continue;
+        if (http_buf[pos] == '\r') // end of the headers
+            break;
+        uint16 i = 0;
+        while (i < name_len && tolower(http_buf[pos + i]) == name[i])
+            ++i;
+        if (i != name_len)
+            continue;
+        int32 start = pos + name_len;
+        while (start < len && http_buf[start] == ' ')
+            ++start;
+        int32 end = start;
+        while (end < len && http_buf[end] != '\r' && http_buf[end] != '\n')
+            ++end;
+        *value_len = end - start;
+        return http_buf + start;
     }
-    return false;
+    return NULL;
 }
+
+const char *session_cookie(void) {
+    uint16 value_len;
+    const char *cookie = find_header("cookie:", &value_len);
+    if (!cookie)
+        return NULL;
+    for (uint32 i = 0; i + strlen("session=") + 64 <= value_len; ++i)
+        if ((!i || cookie[i - 1] == ' ' || cookie[i - 1] == ';') && !memcmp(cookie + i, SLEN("session=")))
+            return is_hex_string(cookie + i + strlen("session="), 64) ? cookie + i + strlen("session=") : NULL;
+    return NULL;
+}
+
+bool is_logged_in(void) {
+    const char *token = session_cookie();
+    return token && session_valid(token);
+}
+
+// defined further down, used by the checks
+bool is_muted(const char *public_token);
+void save_alert_state(const char *public_token, const void *state, size_t len);
+void notify(json_object *exec, const char *name, char *public_token, char *type, bool still_met, uint64 value);
+#include "checks.c"
 
 #include "web.c"
 
@@ -463,9 +501,44 @@ JSON format of data.json (PUBLIC_TOKEN and private_token should be unique and ra
   copy: string, TOKEN will be replaced with the actual token
 */
 
+// Which alerts were already sent is persisted, so that a restart of the server doesn't send them again
+static void alert_state_file(char name[40], const char *public_token) {
+    memcpy(name, "alerts_", 7);
+    memcpy(name + 7, public_token, 33);
+}
+
+void load_alert_state(const char *public_token, void *state, size_t len) {
+    char name[40];
+    alert_state_file(name, public_token);
+    int fd = open(name, O_RDONLY);
+    if (fd == -1)
+        return;
+    if (read(fd, state, len) != (ssize_t)len)
+        memset(state, 0, len);
+    close(fd);
+}
+
+void save_alert_state(const char *public_token, const void *state, size_t len) {
+    char name[40];
+    alert_state_file(name, public_token);
+    write_file_atomic(name, state, len);
+}
+
+bool is_muted(const char *public_token) {
+    json_object *muted;
+    if (!json_object_object_get_ex(data_json, "muted", &muted) || !json_object_is_type(muted, json_type_array))
+        return false;
+    for (size_t i = 0, count = json_object_array_length(muted); i < count; ++i) {
+        const char *str = json_object_get_string(json_object_array_get_idx(muted, i));
+        if (str && !strcmp(str, public_token))
+            return true;
+    }
+    return false;
+}
+
 extern char **environ;
-void notify(json_object *exec, json_object *name, char *public_token, char *type, bool still_met) {
-    if (!fork()) {
+void notify(json_object *exec, const char *name, char *public_token, char *type, bool still_met, uint64 value) {
+    if (json_object_array_length(exec) && !fork()) {
         uint16 len = json_object_array_length(exec);
         char *args[len + 1];
         args[len] = NULL;
@@ -476,10 +549,14 @@ void notify(json_object *exec, json_object *name, char *public_token, char *type
             char *arg = NULL;
             if (!element || !json_object_is_type(element, json_type_string) || !(len = json_object_get_string_len(element)) || !(str = json_object_get_string(element)))
                 _exit(0);
+            char value_str[24];
             if (len == strlen("NAME") && !memcmp(str, SLEN("NAME"))) {
-                str = json_object_get_string(name);
+                str = name;
                 if (!str)
                     _exit(0);
+            } else if (len == strlen("VALUE") && !memcmp(str, SLEN("VALUE"))) {
+                snprintf(value_str, sizeof(value_str), "%llu", (unsigned long long)value);
+                str = value_str;
             } else if (len == strlen("TYPE") && !memcmp(str, SLEN("TYPE")))
                 arg = type;
             else if (len == strlen("PUBLIC_TOKEN") && !memcmp(str, SLEN("PUBLIC_TOKEN")))
@@ -504,15 +581,19 @@ void notifications_proc(void) {
 start:
     while (!parse_data_json())
         usleep(500);
-    json_object *notifications, *every, *exec, *sample;
+    json_object *notifications, *every, *sample;
+    static json_object *exec = NULL;
+    if (exec)
+        json_object_put(exec);
+    exec = load_json_file(EXEC_FILE);
     uint64 check_every, sample_count;
     if (!json_object_object_get_ex(data_json, "notifications", &notifications) || !json_object_is_type(notifications, json_type_object) ||
         !json_object_object_get_ex(notifications, "every", &every) || !json_object_is_type(every, json_type_int) ||
-        !json_object_object_get_ex(notifications, "exec", &exec) || !json_object_is_type(exec, json_type_array) ||
+        !exec || !json_object_is_type(exec, json_type_array) ||
         !json_object_object_get_ex(notifications, "sample", &sample) || !json_object_is_type(sample, json_type_int) ||
         !(check_every = json_object_get_uint64(every)) ||
         !(sample_count = json_object_get_uint64(sample))) {
-        usleep(500);
+        sleep(1);
         goto start;
     }
     for (;;) {
@@ -524,8 +605,11 @@ start:
         uint32 time_start = time(NULL);
         for (uint32 i = 0; i < details_count; ++i) {
             notification_monitor_details_t *details = &notification_details[i];
-            if (!json_object_is_type(details->monitoring_settings, json_type_array) || json_object_array_length(details->monitoring_settings) != sizeof(details->notification_sent))
+            if (!json_object_is_type(details->monitoring_settings, json_type_array) || json_object_array_length(details->monitoring_settings) != sizeof(details->notification_sent) || is_muted(details->public_token))
                 continue;
+            const char *name = json_object_get_string(details->name);
+            bool previous_state[sizeof(details->notification_sent)];
+            memcpy(previous_state, details->notification_sent, sizeof(previous_state));
             struct stat data;
             if (fstat(details->fd, &data) == -1 || data.st_mtim.tv_sec <= 0 || data.st_size <= 0)
                 continue;
@@ -540,13 +624,14 @@ start:
                 uint64 minutes = json_object_get_uint64(element);
                 if ((last_data_seconds - 60) >= (minutes * 60) && !details->notification_sent[0]) {
                     details->notification_sent[0] = true;
-                    notify(exec, details->name, details->public_token, "DOWN", true);
+                    notify(exec, name, details->public_token, "DOWN", true, last_data_seconds / 60);
+                    save_alert_state(details->public_token, details->notification_sent, sizeof(details->notification_sent));
                 }
                 continue;
             }
             if (details->notification_sent[0]) {
                 details->notification_sent[0] = false;
-                notify(exec, details->name, details->public_token, "DOWN", false);
+                notify(exec, name, details->public_token, "DOWN", false, 0);
             }
             int64 pos = data.st_size - (sample_count * sizeof(stats_t));
             if (pos < 0)
@@ -573,8 +658,8 @@ start:
                     double_totals[3] += TO_DOUBLE_FROM_TWO_UINTS(element->ram_usage);
                     double_totals[4] += TO_DOUBLE_FROM_TWO_UINTS(element->swap_usage);
                     double_totals[5] += TO_DOUBLE_FROM_TWO_UINTS(element->disk_usage);
-                    uint_totals[0] += element->rx_bytes / time_diff;
-                    uint_totals[1] += element->tx_bytes / time_diff;
+                    uint_totals[0] += 8 * element->rx_bytes / time_diff; // the network thresholds are in bits per second
+                    uint_totals[1] += 8 * element->tx_bytes / time_diff;
                     uint_totals[2] += (element->read_sectors * SECTOR_SIZE) / time_diff;
                     uint_totals[3] += (element->written_sectors * SECTOR_SIZE) / time_diff;
                 }
@@ -602,13 +687,15 @@ start:
                 if (averages[y - 1] >= threshold) {
                     if (!details->notification_sent[y]) {
                         details->notification_sent[y] = true;
-                        notify(exec, details->name, details->public_token, types[y - 1], true);
+                        notify(exec, name, details->public_token, types[y - 1], true, averages[y - 1]);
                     }
                 } else if (details->notification_sent[y]) {
                     details->notification_sent[y] = false;
-                    notify(exec, details->name, details->public_token, types[y - 1], false);
+                    notify(exec, name, details->public_token, types[y - 1], false, averages[y - 1]);
                 }
             }
+            if (memcmp(previous_state, details->notification_sent, sizeof(previous_state)))
+                save_alert_state(details->public_token, details->notification_sent, sizeof(details->notification_sent));
         }
         int status;
         while (waitpid(-1, &status, WNOHANG) > 0); // reap children
@@ -620,6 +707,15 @@ start:
             time_diff = check_every - 1; // sleep at least one second to not overload the system
         sleep(check_every - time_diff);
     }
+}
+
+// The strings sent by an agent end up in the web interface: never trust their length or content
+void sanitize_agent_string(char *str, uint8 *len, uint8 max_len) {
+    if (*len > max_len)
+        *len = max_len;
+    for (uint8 i = 0; i < *len; ++i)
+        if ((uint8)str[i] < 0x20 || (uint8)str[i] > 0x7e || strchr("<>&\"'`\\", str[i]))
+            str[i] = '?';
 }
 
 #define CHECK_IF_PERCENTAGE_TOO_BIG(name) name##_before_decimal > 100 || (name##_before_decimal == 100 && name##_after_decimal) || name##_after_decimal > 99
@@ -636,6 +732,10 @@ int main(int argc, char **argv) {
         return 99;
     }
     signal(SIGPIPE, SIG_IGN);
+    migrate_config();
+    auth_shared = mmap(NULL, sizeof(auth_shared_t), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (auth_shared == MAP_FAILED)
+        return 2;
     monitoring_reload = mmap(NULL, CACHELINE + CACHELINE + CACHELINE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     if (monitoring_reload == MAP_FAILED)
         return 2;
@@ -645,6 +745,10 @@ int main(int argc, char **argv) {
         return 3;
     if (!pid)
         notifications_proc();
+    if ((pid = fork()) == -1)
+        return 3;
+    if (!pid)
+        checks_proc();
     proc = PROC_WEB;
     data_json_changed = (void *)((uint8 *)monitoring_reload + CACHELINE);
     admin_proc = (void *)((uint8 *)monitoring_reload + CACHELINE + CACHELINE);
@@ -683,6 +787,7 @@ int main(int argc, char **argv) {
     monitor_page_fd = open_with_retries("monitor.html", O_RDONLY);
     admin_page_fd = open_with_retries("admin.html", O_RDONLY);
     favicon_ico_fd = open("favicon.ico", O_RDONLY);
+    apexcharts_fd = open("apexcharts.min.js", O_RDONLY);
     json_c_set_serialization_double_format("%.2f", JSON_C_OPTION_GLOBAL);
     for (;;) {
         if (close_fds_count)
@@ -742,7 +847,7 @@ int main(int argc, char **argv) {
             monitor_details_t *monitor;
             if (ptr_header->token[32] || !(monitor = get_monitor_details_by_private(ptr_header->token)))
                 goto cont;
-            if (ptr_header->version == 1) {
+            if (ptr_header->version == 1 && ptr_header->stats_count) {
                 expected_len = sizeof(net_header_t);
                 if (ptr_header->includes_details)
                     expected_len += sizeof(details_t);
@@ -781,6 +886,8 @@ int main(int argc, char **argv) {
                 } else
                     goto cont;
                 for (uint8 i = 0; i < ptr_header->stats_count; ++i) { // not done in the above loop because only now all data is validated and saved
+                    if (!monitor->samples++)
+                        monitor->first_time = ptr_stats[i].time;
                     monitor->rx_total += ptr_stats[i].rx_bytes;
                     monitor->tx_total += ptr_stats[i].tx_bytes;
                     monitor->sectors_read_total += ptr_stats[i].read_sectors;
@@ -789,6 +896,8 @@ int main(int argc, char **argv) {
                 if (ptr_header->includes_details) {
                     monitor->was_online = true;
                     memcpy(&monitor->details, http_buf + body + sizeof(net_header_t), sizeof(details_t));
+                    sanitize_agent_string(monitor->details.linux_version, &monitor->details.linux_version_len, sizeof(monitor->details.linux_version));
+                    sanitize_agent_string(monitor->details.cpu_model, &monitor->details.cpu_model_len, sizeof(monitor->details.cpu_model));
                     memcpy(&monitor->stats, ptr_stats + ptr_header->stats_count - 1, sizeof(stats_t));
                     if (ptr_stats[ptr_header->stats_count - 1].time - last_time > (uint32)min(CONFIG_MEASURE_EVERY_N_SECONDS * 1.2, CONFIG_MEASURE_EVERY_N_SECONDS + 1))
                         monitor->time_diff = (CONFIG_MEASURE_EVERY_N_SECONDS + 1);
@@ -801,8 +910,10 @@ success:
             }
             goto cont;
         }
+        if (http_buf_compare("POST /", "inventory"))
+            goto fork;
         if (http_buf_compare("POST ", "/admin")) {
-admin:
+admin:;
             if ((uint32)len <= strlen("GET /admin/ HTTP/1.1\r\nHost:\r\n\r\n"))
                 goto cont;
             if (http_buf[1] == 'O' && http_buf_compare("POST /admin", "/login") && (uint32)len >= strlen("POST /admin/login HTTP/1.1\r\n\r\n{\"hash\":\"\"}") + 64) {
@@ -826,13 +937,15 @@ admin:
 fork:
         if (__atomic_load_n(&children, __ATOMIC_RELAXED) >= max_children)
             goto cont;
-        if ((pid = syscall(__NR_clone, CLONE_FILES | SIGCHLD, 0, 0, 0, 0)) > 0) {
+        // a plain fork(): children may open files freely, everything is closed when they exit
+        if ((pid = fork()) > 0) {
             __atomic_add_fetch(&children, 1, __ATOMIC_RELAXED);
+            close(client); // the child has its own descriptor
             continue;
         } else {
             if (!pid) {
-                if (!admin) { // the fds in details cannot be closed while the admin process is doing work as only the admin process can cause a re-load of data.json and therefore a closing of them; other children MAY NOT use ANY syscalls causing fds to be allocated as they may terminate before they can close them.
-                    struct itimerval timer = { .it_value = { .tv_sec = 10, .tv_usec = 0 }, .it_interval = { .tv_sec = 0, .tv_usec = 0 } }; // terminate after 10 seconds to ensure fds aren't used anymore (and it doesn't make much sense to run longer as the HTTP request will likely have timeouted by then)
+                if (!admin) {
+                    struct itimerval timer = { .it_value = { .tv_sec = 10, .tv_usec = 0 }, .it_interval = { .tv_sec = 0, .tv_usec = 0 } }; // it doesn't make sense to run longer as the HTTP request will likely have timed out by then
                     if (setitimer(ITIMER_REAL, &timer, NULL) == -1)
                         return 1;
                     signal(SIGALRM, (sighandler_t)sigalrm_handler);

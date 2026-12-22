@@ -145,7 +145,7 @@ void get_network_stats(uint64 *rx, uint64 *tx) {
             field = line_start;
             while (isspace(*field) && *field)
                 ++field;
-            if (!*field || (*field != 'w' && *field != 'e')) // skip non-physical interfaces
+            if (!*field || (*field != 'w' && *field != 'e') || (field[0] == 'w' && field[1] == 'g')) // skip non-physical interfaces (wg* is WireGuard, its traffic is already counted)
                 continue;
             while (*field != ':' && *field)
                 ++field;
@@ -238,7 +238,8 @@ void copy_cpu_model(void) {
     details.cpu_model_len = 0;
     OPEN_READ("/proc/cpuinfo", return;, 64)
     char *ptr = file_buf;
-    if ((ptr = strstr(file_buf, "model name")) && (ptr = strstr(ptr, ": "))) {
+    // x86 and 32-bit ARM have "model name", RISC-V has "uarch"/"isa", ARM64 boards often only "Model" or "Hardware"
+    if (((ptr = strstr(file_buf, "model name")) || (ptr = strstr(file_buf, "uarch")) || (ptr = strstr(file_buf, "Hardware")) || (ptr = strstr(file_buf, "Model")) || (ptr = strstr(file_buf, "isa"))) && (ptr = strstr(ptr, ": "))) {
         ptr += 2;
         char *end = strchr(ptr, '\n');
         if (end) {

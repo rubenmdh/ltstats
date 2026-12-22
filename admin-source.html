@@ -1,423 +1,510 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Monitoring admin area</title><style>.header,h1,th,footer,button{user-select:none}*,.url-prefix{box-sizing:border-box}.tab,button:hover{background:#34495e}#login,table{background:#fff}.tab,button,h1,th{color:#ecf0f1}#error,h1,label.page-public,label.url{margin-bottom:1rem}#error,#save,.hidden{display:none}.close,.tab,button,label{cursor:pointer}.threshold-header,label{user-select:none;font-weight:700}*{margin:0;padding:0;font-family:sans-serif}body{background:#ebebeb;color:#333;padding:15px}#login{max-width:20rem;margin:5rem auto;padding:2rem}a{color:#333!important;text-decoration:none;font-weight:700}a:hover{text-decoration:underline}#container{max-width:100%}#login,button,h1,table{box-shadow:0 1px 3px rgba(0,0,0,.1)}h1{padding:12px;font-size:1.5rem}.tabs{margin-bottom:.75rem}.tab{padding:10px 20px;border:none;border-radius:0;margin-right:5px}.tab.active{background:#1c6bb8}button,h1{background-color:#2c3e50}#login,.modal .content,button,h1,table{border-radius:5px}#save{align-items:center;gap:10px;float:right;font-size:1rem;font-weight:400}button{border:none;padding:8px 12px;margin:2px}.modal button,table button{padding:6px 8px}table{width:100%;border-collapse:collapse}td,th{padding:1px 6px;text-align:left;border-bottom:1px solid #ddd}th{background:#2c3e50;padding-top:.3rem;padding-bottom:.3rem}tr:nth-child(2n){background:#f7f7f7}h1 button{background-color:#243342}#login-form{display:flex;flex-direction:column;gap:1rem}input[type=checkbox]{width:auto}.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem}.grid label{display:flex;flex-direction:column}.modal{position:fixed;z-index:1000;left:0;top:0;width:100%;height:100%;background:rgba(0,0,0,.5)}.modal-content{background:#fff;margin:2.5% auto;padding:2rem;width:80%;max-width:40rem;max-height:90vh;overflow-y:auto}.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}.close{font-size:28px;color:#aaa}.close:hover{color:#000}#error{padding:1rem;background:#f44336;color:#fff;border-radius:3px}.list{max-height:50vh;overflow-y:auto;border:1px solid #ddd;padding:10px;border-radius:3px}input,select,textarea{padding:8px;border-radius:3px;transition:.2s;outline:0;font-size:.9rem;border:1px solid #ddd;background-color:#fff}.url-input-group:hover .url-prefix,input:hover,label.url:hover .url-input-group:not(:focus-within) .url-prefix,select:hover,textarea:hover{border-color:#bbb}input:focus,select:focus,textarea:focus{border-color:#1c6bb8;box-shadow:0 0 0 2px rgba(28,107,184,.2);background:#fafafa}textarea{resize:vertical}.url-input-group{display:flex;transition:.2s}.url-prefix{padding:8px 0 8px 6px;border:1px solid #ddd;border-right:none;border-radius:3px 0 0 3px;color:#666;font-size:.9rem;white-space:nowrap;transition:.2s}.url-input-group input{border-radius:0 3px 3px 0;border-left:none;box-shadow:none}.url-input-group:focus-within .url-prefix{border-color:#1c6bb8}.url-input-group:focus-within{box-shadow:0 0 0 2px rgba(28,107,184,.2);border-radius:3px}footer,footer a{text-align:center;margin-top:1rem;color:#999!important;font-size:.7rem;font-weight:400}footer a:hover{color:#666!important}@media (prefers-color-scheme:dark){body{background:#121212;color:#e0e0e0}a{color:#e0e0e0!important}#login,.modal-content,table{background:#282828;color:#e0e0e0}h1 button{background-color:#1a2732}td,th{border-color:#444}tr:nth-child(2n){background:#333}button,h1{background-color:#233443}.list,input,select,textarea{background:#333;color:#e0e0e0;border-color:#555}.close:hover{color:#fff}#monitors tr button:nth-of-type(2){background-color:#2c4154}#monitors tr button:nth-of-type(2):hover{background-color:#354e64}.url-prefix,input,select,textarea{background-color:#333;color:#e0e0e0;border-color:#555}.url-input-group:hover .url-prefix,input:hover,label.url:hover .url-input-group:not(:focus-within) .url-prefix,select:hover,textarea:hover{border-color:#666}input:focus,select:focus,textarea:focus{background-color:#3a3a3a;border-color:#1c6bb8}.url-prefix{color:#bbb}.url-input-group:focus-within .url-prefix{border-color:#1c6bb8;background-color:#3a3a3a}footer,footer a{color:#555!important}footer a:hover{color:#777!important}}#monitors tr button:nth-of-type(3),#pages tr button:nth-of-type(2),h1 button:nth-of-type(2){background-color:#f44336}#monitors tr button:nth-of-type(3):hover,#pages tr button:nth-of-type(2):hover,h1 button:nth-of-type(2):hover{background-color:#f66055}table tr button:first-of-type{background-color:#1c6bb8}table tr button:first-of-type:hover{background-color:#2180de}#monitors tr button:nth-of-type(4){background-color:#062}#monitors tr button:nth-of-type(4):hover{background-color:#007025}label input[type=number],label textarea{display:block;width:100%}.line{display:block;margin-top:.5rem}code{font-family:monospace}#notification-settings-modal textarea,input.seperate,select{width:100%;margin-top:.2rem;margin-bottom:.3rem}.add{margin:0 0 .5rem}.threshold-header{font-size:1.1rem;margin-top:.85rem}#page-path{padding-left:0;margin:0}body:has(.modal:not(.hidden)){overflow:hidden}</style></head><body><div id="container" class="hidden"><div id="login"><h1>Admin login</h1><div id="error"></div><div id="login-form"><label for="password">Password:</label><input type="password" id="password" onkeypress="'Enter'===event.key&&login();"><button onclick="login();">Login</button></div></div><div id="admin" class="hidden"><h1>Monitoring admin area<span id="save">Unsaved changes<button onclick="save();">Save</button><button onclick="discard();">Discard</button><button onclick="forceSave();" id="force">Force save</button></span></h1><div class="tabs"><button class="tab active" onclick="showTab('monitors');">Monitors</button><button class="tab" onclick="showTab('pages');">Status pages</button><button class="tab" onclick="showTab('settings');">Settings</button></div><div id="monitors" class="content"><button onclick="editMonitor();" class="add">Add monitor</button><table><thead><tr><th>Name</th><th>Public</th><th>Actions</th></tr></thead><tbody></tbody></table></div><div id="pages" class="content hidden"><button onclick="editPage();" class="add">Add status page</button><table><thead><tr><th>Name</th><th>URL</th><th>Public</th><th>Monitors</th><th>Actions</th></tr></thead><tbody></tbody></table></div><div id="settings" class="content hidden"><label class="line">Change password: <input type="password" placeholder="New password" oninput="changePassword(this.value);"></label><label class="line">Copy command (<code>DOMAIN</code> will be replaced with the domain, <code>TOKEN</code> will be replaced with the token, <code>ADDITIONAL_PATHS</code> will be replaced with the additional paths to be monitored and <code>NAME</code> will be replaced with the name): <select onchange="$('copy').value=this.value;data.copy=this.value;possiblyChanged();" style="width:auto;padding:.05rem .5rem"><option disabled selected>-- Select --</option><option value="curl -s https://ltstats.de/v1.3/systemd:agent | tee install.sh | sha256sum -c <(echo 123bdcc123d39dfe915eb3ed9223ea75c845a8bef5c79b994f4b2de20530085c -) && bash install.sh DOMAIN TOKEN ntp ADDITIONAL_PATHS # NAME">systemd + ntp client</option><option value="curl -s https://ltstats.de/v1.3/systemd:agent | tee install.sh | sha256sum -c <(echo 123bdcc123d39dfe915eb3ed9223ea75c845a8bef5c79b994f4b2de20530085c -) && bash install.sh DOMAIN TOKEN no-ntp ADDITIONAL_PATHS # NAME">systemd</option><option value="">Custom</option></select><input class="seperate" id="copy" oninput="data.copy=this.value,possiblyChanged();"></label><div class="line">Hide settings (for private monitors): <button onclick="editHide();">Edit</button></div><div class="line">Notification settings: <button onclick="editNotifications();">Edit</button></div></div></div></div><div id="monitor-modal" class="modal hidden"><div class="modal-content"><div class="header"><h2></h2><span class="close" onclick="closeModals();">&times;</span></div><label class="line">Name:<br><input id="monitor-name" class="seperate"></label><label class="line"><input type="checkbox" id="monitor-public"> Public</label><label class="line">Note:<textarea id="monitor-note" rows="3"></textarea></label><label class="line"><input type="checkbox" id="monitor-note-public"> Note is public</label><div class="line threshold-header">Monitoring thresholds:<button type="button" onclick="applyDefaults();">Apply defaults</button><button type="button" onclick="applyToAll();">Apply to all</button></div><div class="line"><div class="grid"><label>Offline (minutes):<input type="number" min="0"></label><label>CPU Usage (%):<input type="number" min="1" max="100"></label><label>CPU IOWait (%):<input type="number" min="1" max="100"></label><label>CPU Steal (%):<input type="number" min="1" max="100"></label><label>RAM Usage (%):<input type="number" min="1" max="100"></label><label>Swap Usage (%):<input type="number" min="1" max="100"></label><label>Disk Usage (%):<input type="number" min="1" max="100"></label><label>Net RX (bps):<input type="number" min="1"></label><label>Net TX (bps):<input type="number" min="1"></label><label>Disk Read (Bps):<input type="number" min="1"></label><label>Disk Write (Bps):<input type="number" min="1"></label></div></div><label class="line">Additional filesystems/partitions to be monitored (space seperated, specify any path within the mounted fileystem):<br><input id="monitor-additional-paths" class="seperate"></label><div class="line"><button onclick="saveMonitor();">Save</button><button onclick="closeModals();">Cancel</button></div></div></div><div id="page-modal" class="modal hidden"><div class="modal-content"><div class="header"><h2></h2><span class="close" onclick="closeModals();">&times;</span></div><label class="line">Name:<input id="page-name" class="seperate"></label><label class="line url">URL:<div class="url-input-group"><span class="url-prefix" id="domain"></span><input id="page-path" class="seperate"></div></label><label class="line page-public"><input type="checkbox" id="page-public"> Public</label><label class="line">Monitors:</label><div id="page-modal-monitors" class="list"></div><div class="line"><button onclick="savePage();">Save</button><button onclick="closeModals();">Cancel</button></div></div></div><div id="add-to-page-modal" class="modal hidden"><div class="modal-content"><div class="header"><h2>Add monitor to status page</h2><span class="close" onclick="closeModals();">&times;</span></div><label class="line">Select status page:<select id="page-select"></select></label><div class="line"><button onclick="addMonitorToPage();">Add</button><button onclick="closeModals();">Cancel</button></div></div></div><div id="hide-private-modal" class="modal hidden"><div class="modal-content"><div class="header"><h2>Hide settings (for private monitors):</h2><span class="close" onclick="closeModals();">&times;</span></div><div class="line" id="hide-select"></div><div class="line"><button onclick="saveHide();">Save</button><button onclick="closeModals();">Cancel</button></div></div></div><div id="notification-settings-modal" class="modal hidden"><div class="modal-content"><div class="header"><h2>Notification settings</h2><span class="close" onclick="closeModals();">&times;</span></div><label class="line">Check every (seconds):<input type="number" id="notification-every" min="1"></label><label class="line">Sample period (minutes):<input type="number" id="notification-sample" min="1"></label><label class="line">Command (space seperated, <code>NAME</code>, <code>TYPE</code>, <code>PUBLIC_TOKEN</code> and <code>STATUS</code> will be replaced, <code>TYPE</code> is one of <code>{DOWN, CPU_USAGE, CPU_IOWAIT, CPU_STEAL, RAM_USAGE, SWAP_USAGE, DISK_USAGE, NET_RX, NET_TX, DISK_READ, DISK_WRITE}</code> and <code>STILL_MET</code> is <code>TRUE</code> or <code>FALSE</code>):<textarea id="notification-exec" rows="3"></textarea></label><div class="line threshold-header">Default monitoring thresholds:</div><div class="line"><div class="grid"><label>Offline (minutes):<input type="number" min="0"></label><label>CPU Usage (%):<input type="number" min="1" max="100"></label><label>CPU IOWait (%):<input type="number" min="1" max="100"></label><label>CPU Steal (%):<input type="number" min="1" max="100"></label><label>RAM Usage (%):<input type="number" min="1" max="100"></label><label>Swap Usage (%):<input type="number" min="1" max="100"></label><label>Disk Usage (%):<input type="number" min="1" max="100"></label><label>Net RX (bps):<input type="number" min="1"></label><label>Net TX (bps):<input type="number" min="1"></label><label>Disk Read (Bps):<input type="number" min="1"></label><label>Disk Write (Bps):<input type="number" min="1"></label></div></div><div class="line"><button onclick="saveNotifications();">Save</button><button onclick="closeModals();">Cancel</button></div></div></div><script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monitoring admin area</title>
+<style>
+:root { --bg: #ebebeb; --panel: #fff; --alt: #f7f7f7; --text: #333; --muted: #777; --line: #ddd; --head: #2c3e50; --input: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121212; --panel: #282828; --alt: #303030; --text: #e0e0e0; --muted: #999; --line: #444; --head: #233443; --input: #333; } }
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+body { background: var(--bg); color: var(--text); padding: 15px; }
+a { color: inherit; font-weight: 700; text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--head); color: #ecf0f1; padding: 12px; font-size: 1.5rem; border-radius: 5px; margin-bottom: 10px; }
+h1 .push { margin-left: auto; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1rem; margin-top: .9rem; }
+button { border: none; border-radius: 5px; padding: 7px 11px; margin: 2px; background: var(--head); color: #ecf0f1; cursor: pointer; }
+button:hover { filter: brightness(1.25); }
+button.primary, .tab.active { background: #1c6bb8; }
+button.danger { background: #d9362b; }
+input, select, textarea { padding: 7px; border-radius: 3px; border: 1px solid var(--line); background: var(--input); color: var(--text); font-size: .9rem; }
+input[type=checkbox], input[type=radio] { width: auto; margin-right: 4px; }
+.wide { display: block; width: 100%; margin: .2rem 0 .4rem; }
+.line { display: block; margin-top: .6rem; }
+.hint { color: var(--muted); font-size: .8rem; margin-top: .4rem; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); }
+th, td { text-align: left; padding: 3px 7px; border-bottom: 1px solid var(--line); }
+th { background: var(--head); color: #ecf0f1; font-size: .85rem; }
+tbody tr:nth-child(2n) { background: var(--alt); }
+#alerts input[type=number] { width: 5.2rem; padding: 3px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: .6rem; margin-top: .4rem; }
+.grid label { font-size: .85rem; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: .3rem; margin-top: .4rem; font-size: .85rem; }
+.modal { position: fixed; z-index: 10; inset: 0; background: rgba(0,0,0,.6); overflow-y: auto; }
+.modal-content { background: var(--panel); margin: 2.5% auto; padding: 1.5rem; width: 92%; max-width: 46rem; border-radius: 5px; }
+.header { display: flex; justify-content: space-between; align-items: center; }
+.close { font-size: 28px; color: var(--muted); cursor: pointer; }
+.list { max-height: 45vh; overflow-y: auto; border: 1px solid var(--line); padding: 8px; }
+#login { max-width: 20rem; margin: 5rem auto; }
+#login input { display: block; width: 100%; margin: .5rem 0; }
+#error { background: #d9362b; color: #fff; padding: .7rem; border-radius: 3px; margin-bottom: .5rem; }
+.hidden { display: none !important; }
+footer { text-align: center; margin-top: 1rem; color: var(--muted); font-size: .7rem; }
+body:has(.modal:not(.hidden)) { overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="login" class="hidden">
+    <h1>Admin login</h1>
+    <div id="error" class="hidden"></div>
+    <form id="login-form">
+        <label for="password">Password:</label>
+        <input type="password" id="password" autocomplete="current-password">
+        <button class="primary">Login</button>
+    </form>
+</div>
+<div id="admin" class="hidden">
+    <h1>Monitoring admin area
+        <span class="push hidden" id="save">Unsaved changes
+            <button class="primary" data-action="save">Save</button>
+            <button data-action="discard">Discard</button>
+            <button class="danger hidden" data-action="forceSave" id="force">Force save</button>
+        </span>
+        <span class="push"><a href="/">Dashboard</a> <button data-action="logout">Log out</button></span>
+    </h1>
+    <nav id="tabs">
+        <button class="tab active" data-tab="monitors">Monitors</button>
+        <button class="tab" data-tab="checks">Service checks</button>
+        <button class="tab" data-tab="pages">Status pages</button>
+        <button class="tab" data-tab="alerts">Alerts</button>
+        <button class="tab" data-tab="settings">Settings</button>
+    </nav>
+    <div id="monitors" class="content">
+        <button class="primary" data-action="editMonitor">Add monitor</button>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Public</th><th>Visibility</th><th>Actions</th></tr></thead><tbody id="monitor-rows"></tbody></table></div>
+    </div>
+    <div id="checks" class="content hidden">
+        <button class="primary" data-action="editCheck">Add check</button>
+        <p class="hint">Ping and TCP port checks are made by the server itself. Alerts use the same notification command as the monitors.</p>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Target</th><th>Every</th><th>Public</th><th>Mute</th><th>Actions</th></tr></thead><tbody id="check-rows"></tbody></table></div>
+    </div>
+    <div id="pages" class="content hidden">
+        <button class="primary" data-action="editPage">Add status page</button>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>URL</th><th>Public</th><th>Monitors</th><th>Actions</th></tr></thead><tbody id="page-rows"></tbody></table></div>
+    </div>
+    <div id="alerts" class="content hidden">
+        <p class="hint">Alert when the average over the sample period reaches the threshold. Empty means no alert. Network in Mbit/s, disk IO in MB/s, "Down" in minutes without data (at least about 4 minutes pass before a monitor counts as down).</p>
+        <div class="scroll"><table><thead><tr id="alert-head"></tr></thead><tbody id="alert-rows"></tbody></table></div>
+        <button data-action="alertsFromDefaults">Apply the defaults to all monitors</button>
+        <h3>Default thresholds for new monitors</h3>
+        <div class="grid" id="default-thresholds"></div>
+        <label class="line">Check every (seconds): <input type="number" id="notification-every" min="1"></label>
+        <label class="line">Sample period (minutes): <input type="number" id="notification-sample" min="1"></label>
+        <p class="hint">Telegram or e-mail are configured on the server, by running <code>sudo -u ltstats ./notify.sh --setup</code> in the data directory. The command can't be changed from the web.</p>
+    </div>
+    <div id="settings" class="content hidden">
+        <h3>Change password</h3>
+        <div class="line"><input type="password" id="old-password" placeholder="Current password" autocomplete="current-password"> <input type="password" id="new-password" placeholder="New password" autocomplete="new-password"> <button data-action="changePassword">Change</button></div>
+        <h3>Agent install command</h3>
+        <p class="hint"><code>DOMAIN</code>, <code>TOKEN</code>, <code>ADDITIONAL_PATHS</code> and <code>NAME</code> are replaced. Leave empty for the command of this release.</p>
+        <input class="wide" id="copy">
+        <h3>Hidden from visitors on private monitors (default)</h3>
+        <div class="checks" id="global-hide"></div>
+    </div>
+</div>
+
+<div id="monitor-modal" class="modal hidden"><div class="modal-content">
+    <div class="header"><h2></h2><span class="close" data-action="close">&times;</span></div>
+    <label class="line">Name: <input id="monitor-name" class="wide"></label>
+    <label class="line"><input type="checkbox" id="monitor-public">Public</label>
+    <label class="line">Note: <textarea id="monitor-note" rows="3" class="wide"></textarea></label>
+    <label class="line"><input type="checkbox" id="monitor-note-public">Note is public</label>
+    <h3>What visitors who are not logged in can see</h3>
+    <label class="line"><input type="checkbox" id="monitor-custom">Choose for this monitor (otherwise: public monitors show everything, private ones follow the default in Settings)</label>
+    <div id="custom-visibility">
+        <div class="line">Presets: <button data-action="preset" data-arg="all">Everything</button><button data-action="preset" data-arg="percent">Only percentages</button><button data-action="preset" data-arg="cpuram">Only CPU and RAM</button><button data-action="preset" data-arg="none">Nothing</button></div>
+        <div class="checks" id="visible"></div>
+    </div>
+    <h3>Hardware and network inventory shown to visitors</h3>
+    <p class="hint">Only filled if the inventory collector runs on that system. The admin always sees everything; serial numbers are never shown to visitors.</p>
+    <div class="checks" id="share"></div>
+    <label class="line">Additional filesystems to monitor (space separated, any path inside the mounted filesystem): <input id="monitor-paths" class="wide"></label>
+    <p class="hint">Changing this requires running the install command on that system again.</p>
+    <div class="line"><button class="primary" data-action="saveMonitor">Save</button><button data-action="close">Cancel</button></div>
+</div></div>
+
+<div id="check-modal" class="modal hidden"><div class="modal-content">
+    <div class="header"><h2></h2><span class="close" data-action="close">&times;</span></div>
+    <label class="line">Name: <input id="check-name" class="wide"></label>
+    <label class="line">Type: <select id="check-type"><option value="ping">Ping</option><option value="tcp">TCP port</option></select></label>
+    <label class="line">Host name or IP address: <input id="check-host" class="wide"></label>
+    <label class="line">Port (TCP only): <input type="number" id="check-port" min="1" max="65535"></label>
+    <label class="line">Check every (seconds): <input type="number" id="check-interval" min="10" max="86400"></label>
+    <label class="line">Alert after this many failed checks in a row: <input type="number" id="check-fails" min="1" max="100"></label>
+    <label class="line"><input type="checkbox" id="check-public">Public (visitors see host and port)</label>
+    <div class="line"><button class="primary" data-action="saveCheck">Save</button><button data-action="close">Cancel</button></div>
+</div></div>
+
+<div id="page-modal" class="modal hidden"><div class="modal-content">
+    <div class="header"><h2></h2><span class="close" data-action="close">&times;</span></div>
+    <label class="line">Name: <input id="page-name" class="wide"></label>
+    <label class="line">URL path: <input id="page-path" class="wide"></label>
+    <label class="line"><input type="checkbox" id="page-public">Public</label>
+    <div class="line">Monitors:</div>
+    <div id="page-monitors" class="list"></div>
+    <div class="line"><button class="primary" data-action="savePage">Save</button><button data-action="close">Cancel</button></div>
+</div></div>
+<footer>Powered by <a href="https://ltstats.de">LTstats</a> &middot; <a href="https://github.com/rubenmdh/ltstats">this fork</a></footer>
+<script>
 var data, original, editing;
 
+// filled in by release.sh
+var AGENT_COMMAND = '@AGENT_COMMAND@';
+
 var $ = id => document.getElementById(id);
+var esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+var hex = bytes => Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+var hash = async str => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str))));
 
-var hex = d => d.map(b => b.toString(16).padStart(2, '0')).join('');
-
-async function hash(str) {
-    return hex(Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', (new TextEncoder()).encode(str)))));
-}
+// [key of the server, label]; in data.json the list contains what is HIDDEN, the form shows what is VISIBLE
+var metrics = [['CPU_USAGE', 'CPU %'], ['CPU_IOWAIT', 'IOwait %'], ['CPU_STEAL', 'Steal %'], ['RAM_USAGE', 'RAM %'], ['RAM_SIZE', 'RAM size'],
+    ['SWAP_USAGE', 'Swap %'], ['SWAP_SIZE', 'Swap size'], ['DISK_USAGE', 'Disk %'], ['DISK_SIZE', 'Disk size'], ['NET', 'Network speed'],
+    ['TOTAL_TRAFFIC', 'Traffic totals'], ['IO', 'Disk IO speed'], ['TOTAL_IO', 'Disk IO totals'], ['CPU_MODEL', 'CPU model'],
+    ['CPU_CORES', 'CPU cores'], ['KERNEL', 'Kernel'], ['UPTIME', 'Uptime and availability']];
+var sections = [['SYSTEM', 'Hostname and OS'], ['SMART', 'Drive health (SMART)'], ['DISKS', 'Filesystems, pools, RAID'], ['INTERFACES', 'Network interfaces'], ['IPS', 'IP and MAC addresses'], ['SENSORS', 'Temperatures']];
+var presets = {
+    all: metrics.map(m => m[0]),
+    percent: ['CPU_USAGE', 'CPU_IOWAIT', 'CPU_STEAL', 'RAM_USAGE', 'SWAP_USAGE', 'DISK_USAGE'],
+    cpuram: ['CPU_USAGE', 'RAM_USAGE'],
+    none: []
+};
+// [label, max, factor between the input and data.json]; the order is the one of the server
+var thresholds = [['Down (min)', 100000, 1], ['CPU %', 100, 1], ['IOwait %', 100, 1], ['Steal %', 100, 1], ['RAM %', 100, 1], ['Swap %', 100, 1], ['Disk %', 100, 1],
+    ['Net in', 1e9, 1e6], ['Net out', 1e9, 1e6], ['Read', 1e9, 1e6], ['Write', 1e9, 1e6]];
 
 function newToken() {
     var token;
     do
-        token = hex(Array.from(crypto.getRandomValues(new Uint8Array(16))));
-    while (data.monitors[token] !== undefined || Object.entries(data.monitors).filter(a => a[1][0] === token).length !== 0);
+        token = hex(crypto.getRandomValues(new Uint8Array(16)));
+    while (data.monitors[token] || Object.values(data.monitors).some(m => m[0] === token));
     return token;
 }
 
-function compare(a, b) {
-    if (a === b)
-        return true;
-    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object')
-        return false;
-    var c = Object.keys(a);
-    var d = Object.keys(b);
-    if(c.length !== d.length)
-        return false;
-    for(var k of c)
-        if(!Object.hasOwn(b, k) || !compare(a[k], b[k]))
-            return false;
-    return true;
-}
-
-function possiblyChanged() {
-    if (!compare(original, data)) {
-        $('save').style.display = 'flex';
-        $('force').style.display = 'none';
-    } else
-        $('save').style = '';
-}
-
-function showTab(name) {
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.content').forEach(t => t.classList.add('hidden'));
-    event.target.classList.add('active');
-    $(name).classList.remove('hidden');
-}
-
+var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var changed = () => $('save').classList.toggle('hidden', same(original, data));
 var closeModals = () => document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+var checkboxes = (element, list, checked) => element.innerHTML = list.map(([key, label]) => `<label><input type="checkbox" value="${key}" ${checked.includes(key) ? 'checked' : ''}>${esc(label)}</label>`).join('');
+var checkedValues = element => Array.from(element.querySelectorAll('input:checked')).map(i => i.value);
 
-function checkAuth() {
-    fetch('/admin/logged_in')
-    .then(data => {
-        if (data.ok) {
-            $('login').style.display = 'none';
-            $('admin').style.display = 'block';
-            loadData();
-        } else
-            throw new Error();
-    })
-    .catch(() => $('container').classList.remove('hidden'));
+var thresholdInput = (value, index, attributes) => `<input type="number" min="0" max="${thresholds[index][1]}" step="any" value="${value === false || value === undefined ? '' : value / thresholds[index][2]}" data-threshold="${index}" ${attributes || ''}>`;
+
+function parseThreshold(input) {
+    var value = parseFloat(input.value), [, max, factor] = thresholds[input.dataset.threshold];
+    return isNaN(value) || value < 0 ? false : Math.round(Math.min(value, max) * factor);
 }
 
-function login() {
-    hash($('password').value)
-    .then(hash => {
-        fetch('/admin/login', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({hash: hash})
-        })
-        .then(data => {
-            if (data.ok) {
-                $('login').style.display = 'none';
-                $('admin').style.display = 'block';
-                loadData();
-            } else {
-                var err = $('error');
-                err.textContent = 'Invalid password';
-                err.style.display = 'block';
-            }
-        })
-        .catch(() => {
-            var err = $('error');
-            err.textContent = 'Login failed';
-            err.style.display = 'block';
-        });
-    });
-}
-
-function loadData() {
-    fetch('/admin/data')
-    .then(response => {
-        if (response.status != 200)
-            throw new Error();
-        return response.json();
-    })
-    .then(d => {
-        data = d;
-        original = structuredClone(data);
-        refresh();
-        $('container').classList.remove('hidden');
-    })
-    .catch(() => alert('Failed to load data'));
-}
-
-function save() {
-    fetch('/admin/data', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(data)
-    })
-    .then(response => {
-        if (response.status === 409) {
-            alert('There is a conflict. You can force saving.');
-            $('force').style.display = 'inline';
-            return;
-        }
-        if (response.ok) {
-            original = structuredClone(data);
-            $('save').style.display = 'none';
-            loadData();
-        } else
-            alert('Saving failed');
-    })
-    .catch(() => alert('Saving failed'));
-}
-
-
-function forceSave() {
-    data.time = 0;
-    save();
-    $('force').style.display = 'none';
-}
-
-function discard() {
-    data = structuredClone(original);
-    $('save').style.display = 'none';
-    refresh();
+function setThreshold(list, index, value) {
+    var result = Array.isArray(list) ? [...list] : thresholds.map(() => false);
+    result[index] = value;
+    return result.some(v => v !== false) ? result : false;
 }
 
 function refresh() {
-    refreshMonitors();
-    refreshPages();
-    $('copy').value = data.copy;
-}
-
-function refreshMonitors() {
-    var tbody = $('monitors').querySelector('tbody');
-    tbody.innerHTML = '';
-    for (var [token, monitor] of Object.entries(data.monitors).reverse())
-        tbody.insertRow().innerHTML = `<td><a href="/monitor/${token}">${monitor[1]}</a></td><td>${monitor[2] ? 'Yes' : 'No'}</td><td><button onclick="editMonitor('${token}');">Edit</button><button onclick="copy('${token}');">Copy command</button><button onclick="deleteMonitor('${token}');">Delete</button><button onclick="showAddToPageModal('${token}');">Add to status page</button></td>`;
-}
-
-function refreshPages() {
-    var tbody = $('pages').querySelector('tbody');
-    tbody.innerHTML = '';
-    for (var [path, page] of Object.entries(data.pages))
-        tbody.insertRow().innerHTML = `<td><a href="/${path}">${page[0]}</a></td><td><a style="font-weight:normal" href="/${path === 'main' ? '' : path}">https://${window.location.host}${path === 'main' ? '' : `/${path}`}</a>${path === 'main' ? '<span style="user-select:none"> (when not logged in)</span>' : ''}</td><td>${page[1] ? 'Yes' : 'No'}</td><td>${page[2].length}</td><td><button onclick="editPage('${path}');">Edit</button>${path === 'main' ? '' : `<button onclick="deletePage('${path}');">Delete</button>`}</td>`;
-}
-
-function editMonitor(token = null) {
-    editing = token;
-    $('monitor-modal').querySelector('h2').textContent = token ? 'Edit monitor' : 'Add monitor';
-    document.querySelectorAll('input[type=number],#monitor-note,#monitor-name').forEach(input => input.value = '');
-    $('monitor-public').checked = true;
-    $('monitor-note-public').checked = false;
-    $('monitor-additional-paths').value = '';
-    if (token) {
-        var m = data.monitors[token];
-        $('monitor-name').value = m[1];
-        $('monitor-public').checked = m[2];
-        if (m[3]) {
-            $('monitor-note').value = m[3][0];
-            $('monitor-note-public').checked = m[3][1];
-        } else {
-            $('monitor-note').value = '';
-            $('monitor-note-public').checked = false;
-        }
-        if (m[4])
-            $('monitor-modal').querySelectorAll('input[type=number]').forEach((element, index) => element.value = m[4][index]);
-        $('monitor-additional-paths').value = m[5].join(' ');
-    } else
-        applyDefaults();
-    $('monitor-modal').classList.remove('hidden');
-}
-
-function parseGrid(id) {
-    var d = [];
-    $(id).querySelectorAll('.grid input[type=number]').forEach((e, i) => d[i] = parseInt(e.value) === 0 ? 0 : (parseInt(e.value) || false));
-    return d.some(v => v !== false) ? d : false;
-}
-
-function saveMonitor() {
-    var name = $('monitor-name').value;
-    if (!name) {
-        alert('Name is required');
-        return;
-    }
-    var token = editing || newToken();
-    var monitor = data.monitors[token] || [];
-    if (!editing)
-        monitor[0] = newToken();
-    monitor[1] = name;
-    monitor[2] = $('monitor-public').checked;
-    var note = $('monitor-note').value;
-    monitor[3] = note ? [note, $('monitor-note-public').checked] : false;
-    monitor[4] = parseGrid('monitor-modal');
-    monitor[5] = $('monitor-additional-paths').value.split(' ');
-    data.monitors[token] = monitor;
-    possiblyChanged();
-    closeModals();
-    refreshMonitors();
-}
-
-function deleteMonitor(token) {
-    if (!confirm('Delete monitor?'))
-        return;
-    delete data.monitors[token];
-    for (var page of Object.values(data.pages))
-        page[2] = page[2].filter(m => m !== token);
-    possiblyChanged();
-    refresh();
-}
-
-function copy(token) {
-    var paths = data.monitors[token][5].join(' ');
-    if (paths !== '')
-        paths = `"${paths}"`;
-    navigator.clipboard.writeText(data.copy.replaceAll('TOKEN', data.monitors[token][0]).replaceAll('ADDITIONAL_PATHS', paths).replaceAll('DOMAIN', window.location.host).replaceAll('NAME', data.monitors[token][1]).trim());
-}
-
-function applyDefaults() {
-    if (!data.notifications.default)
-        return;
-    $('monitor-modal').querySelectorAll('input[type=number]').forEach((element, index) => element.value = data.notifications.default[index]);
-}
-
-function applyToAll() {
-    if (!confirm('Apply to all monitors?'))
-        return;
-    var d = parseGrid('monitor-modal');
-    for (var monitor of Object.values(data.monitors))
-        monitor[4] = d;
-    possiblyChanged();
-}
-
-function showAddToPageModal(token) {
-    editing = token;
-    var select = $('page-select');
-    select.innerHTML = '';
-    for (var [path, page] of Object.entries(data.pages))
-        if (!page[2].includes(token)) {
-            var option = document.createElement('option');
-            option.value = path;
-            option.textContent = `${page[0]} (${path})`;
-            select.appendChild(option);
-        }
-    if (select.children.length === 0) {
-        alert('Monitor is already on all available status pages.');
-        return;
-    }
-    $('add-to-page-modal').classList.remove('hidden');
-}
-
-function addMonitorToPage() {
-    var selected = $('page-select').value;
-    if (!selected)
-        return;
-    var page = data.pages[selected];
-    page[2].push(editing);
-    possiblyChanged();
-    closeModals();
-    refreshPages();
-}
-
-function editPage(path = null) {
-    editing = path;
-    $('page-modal').querySelector('h2').textContent = path ? 'Edit status page' : 'Add status page';
-    $('domain').innerHTML = `https://${window.location.host}/`;
-    if (path) {
-        var p = data.pages[path];
-        $('page-path').value = path === 'main' ? '' : path;
-        $('page-path').disabled = path === 'main';
-        $('page-name').value = p[0];
-        $('page-public').checked = p[1];
-        populatePageMonitors(p[2]);
-    } else {
-        $('page-path').value = '';
-        $('page-name').value = '';
-        $('page-public').checked = false;
-        populatePageMonitors([]);
-    }
-    $('page-modal').classList.remove('hidden');
-}
-
-function populatePageMonitors(selected = []) {
-    var div = $('page-modal-monitors');
-    div.innerHTML = '';
-    for (var [token, monitor] of Object.entries(data.monitors || {})) {
-        var item = document.createElement('div');
-        item.innerHTML = `<label><input type="checkbox" value="${token}" ${selected.includes(token) ? 'checked' : ''}> ${monitor[1]}</label>`;
-        div.appendChild(item);
-    }
-}
-
-function savePage() {
-    var path = $('page-path').value;
-    if (editing === 'main')
-        path = 'main';
-    var name = $('page-name').value;
-    if (!path || !name) {
-        alert('Path and name required!');
-        return;
-    }
-    if (data.pages[path] && editing != path && !confirm('This path already exists. Do you want to overwrite that status page?'))
-        return;
-    if (editing && editing !== path)
-        delete data.pages[editing];
-    var selected = Array.from($('page-modal-monitors').querySelectorAll('input:checked')).map(i => i.value);
-    data.pages[path] = [name, $('page-public').checked, selected];
-    possiblyChanged();
-    closeModals();
-    refreshPages();
-}
-
-function deletePage(path) {
-    if (!confirm('Delete page?'))
-        return;
-    delete data.pages[path];
-    possiblyChanged();
-    refreshPages();
-}
-
-function editHide() {
-    var div = $('hide-select');
-    div.innerHTML = '';            
-    ['TOTAL_IO', 'TOTAL_TRAFFIC', 'KERNEL', 'CPU_MODEL', 'CPU_CORES', 'UPTIME', 'CPU_USAGE', 'CPU_IOWAIT', 'CPU_STEAL', 'RAM_SIZE', 'RAM_USAGE', 'SWAP_SIZE', 'SWAP_USAGE', 'DISK_SIZE', 'DISK_USAGE', 'NET', 'IO'].forEach(opt => {
-        var item = document.createElement('div');
-        item.innerHTML = `<label><input type="checkbox" value="${opt}"${data.hide.includes(opt) ? ' checked' : ''}> ${opt}</label>`;
-        div.appendChild(item);
-    });
-    $('hide-private-modal').classList.remove('hidden');
-}
-
-function saveHide() {
-    data.hide = Array.from($('hide-select').querySelectorAll('input:checked')).map(i => i.value);
-    possiblyChanged();
-    closeModals();
-    refreshSettings();
-}
-
-function editNotifications() {
+    var monitors = Object.entries(data.monitors);
+    $('monitor-rows').innerHTML = monitors.map(([token, m]) => `<tr><td><a href="/monitor/${esc(token)}">${esc(m[1])}</a></td><td>${m[2] ? 'Yes' : 'No'}</td><td>${Array.isArray(m[6]) ? 'Custom' : 'Default'}</td><td>
+        <button class="primary" data-action="editMonitor" data-arg="${esc(token)}">Edit</button><button data-action="copyCommand" data-arg="${esc(token)}">Copy command</button><button class="danger" data-action="deleteMonitor" data-arg="${esc(token)}">Delete</button></td></tr>`).join('');
+    $('page-rows').innerHTML = Object.entries(data.pages).map(([path, page]) => {
+        var url = path === 'main' ? '/' : `/${path}`;
+        return `<tr><td>${esc(page[0])}</td><td><a href="${esc(url)}">${esc(window.location.host + url)}</a>${path === 'main' ? ' (when not logged in)' : ''}</td><td>${page[1] ? 'Yes' : 'No'}</td><td>${page[2].length}</td><td>
+            <button class="primary" data-action="editPage" data-arg="${esc(path)}">Edit</button>${path === 'main' ? '' : `<button class="danger" data-action="deletePage" data-arg="${esc(path)}">Delete</button>`}</td></tr>`;
+    }).join('');
+    $('check-rows').innerHTML = Object.entries(data.checks || {}).map(([id, c]) => `<tr><td><a href="/monitor/${esc(id)}">${esc(c[0])}</a></td><td>${c[2] === 'tcp' ? 'TCP' : 'Ping'}</td><td>${esc(c[3])}${c[2] === 'tcp' ? ':' + esc(c[4]) : ''}</td><td>${esc(c[5])} s</td><td>${c[1] ? 'Yes' : 'No'}</td>
+        <td><input type="checkbox" data-mute="${esc(id)}" ${(data.muted || []).includes(id) ? 'checked' : ''}></td><td><button class="primary" data-action="editCheck" data-arg="${esc(id)}">Edit</button><button class="danger" data-action="deleteCheck" data-arg="${esc(id)}">Delete</button></td></tr>`).join('');
+    refreshAlerts();
     var n = data.notifications;
     $('notification-every').value = n.every;
     $('notification-sample').value = n.sample;
-    $('notification-exec').value = n.exec.join(' ');
-    if (n.default)
-        $('notification-settings-modal').querySelectorAll('.grid input[type=number]').forEach((element, index) => element.value = n.default[index]);
-    $('notification-settings-modal').classList.remove('hidden');
+    $('copy').value = data.copy;
+    checkboxes($('global-hide'), metrics, data.hide);
 }
 
-function saveNotifications() {
-    var every = parseInt($('notification-every').value);
-    var sample = parseInt($('notification-sample').value);
-    if (!every || !sample) {
-        alert('Every and sample required to be an integer bigger than 0!');
+function alertTargets() {
+    return Object.entries(data.monitors).map(([token, m]) => [token, m[1], m[4]]);
+}
+
+function refreshAlerts() {
+    var muted = data.muted || [];
+    $('alert-head').innerHTML = `<th>Name</th><th>Mute</th>` + thresholds.map(t => `<th>${t[0]}</th>`).join('');
+    $('alert-rows').innerHTML = alertTargets().map(([token, name, list]) => `<tr><td>${esc(name)}</td><td><input type="checkbox" data-mute="${esc(token)}" ${muted.includes(token) ? 'checked' : ''}></td>` +
+        thresholds.map((t, i) => `<td>${thresholdInput(list ? list[i] : false, i, `data-token="${esc(token)}"`)}</td>`).join('') + '</tr>').join('');
+    $('default-thresholds').innerHTML = thresholds.map((t, i) => `<label>${t[0]}<br>${thresholdInput((data.notifications.default || [])[i], i)}</label>`).join('');
+}
+
+function setAlerts(token, list) {
+    data.monitors[token][4] = list;
+}
+
+var alertsOf = token => data.monitors[token][4];
+
+var actions = {
+    save() {
+        fetch('/admin/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+            .then(response => {
+                if (response.status === 409) {
+                    alert('The data was changed somewhere else in the meantime. You can force saving.');
+                    $('force').classList.remove('hidden');
+                } else if (response.ok)
+                    loadData();
+                else
+                    alert('Saving failed');
+            })
+            .catch(() => alert('Saving failed'));
+    },
+    forceSave() {
+        data.time = 0;
+        actions.save();
+    },
+    discard() {
+        data = structuredClone(original);
+        changed();
+        refresh();
+    },
+    close: closeModals,
+    logout() {
+        fetch('/admin/logout', { method: 'POST' }).then(() => {
+            original = data;
+            location.reload();
+        });
+    },
+    async changePassword() {
+        var old = $('old-password').value, password = $('new-password').value;
+        if (!old || password.length < 10) {
+            alert('Enter the current password and a new one with at least 10 characters');
+            return;
+        }
+        var response = await fetch('/admin/password', { method: 'POST', body: JSON.stringify({ old: await hash(old), new: await hash(password) }) });
+        $('old-password').value = $('new-password').value = '';
+        alert(response.ok ? 'Password changed, other sessions were logged out' : 'Changing the password failed (wrong current password?)');
+    },
+    editMonitor(token) {
+        editing = token;
+        var m = token ? data.monitors[token] : null;
+        $('monitor-modal').querySelector('h2').textContent = m ? 'Edit monitor' : 'Add monitor';
+        $('monitor-name').value = m ? m[1] : '';
+        $('monitor-public').checked = m ? m[2] : true;
+        $('monitor-note').value = m && m[3] ? m[3][0] : '';
+        $('monitor-note-public').checked = !!(m && m[3] && m[3][1]);
+        $('monitor-paths').value = m ? m[5].join(' ').trim() : '';
+        var custom = !!(m && Array.isArray(m[6]));
+        $('monitor-custom').checked = custom;
+        $('custom-visibility').classList.toggle('hidden', !custom);
+        checkboxes($('visible'), metrics, metrics.map(x => x[0]).filter(key => !custom || !m[6].includes(key)));
+        checkboxes($('share'), sections, (m && m[7]) || []);
+        $('monitor-modal').classList.remove('hidden');
+    },
+    preset(name) {
+        checkboxes($('visible'), metrics, presets[name]);
+    },
+    saveMonitor() {
+        var name = $('monitor-name').value.trim();
+        if (!name) {
+            alert('Name is required');
+            return;
+        }
+        var token = editing || newToken();
+        var old = data.monitors[token];
+        var note = $('monitor-note').value;
+        var visible = checkedValues($('visible'));
+        data.monitors[token] = [
+            old ? old[0] : newToken(), name, $('monitor-public').checked,
+            note ? [note, $('monitor-note-public').checked] : false,
+            old ? old[4] : (data.notifications.default || false),
+            $('monitor-paths').value.split(' ').filter(p => p),
+            $('monitor-custom').checked ? metrics.map(x => x[0]).filter(key => !visible.includes(key)) : false,
+            checkedValues($('share'))
+        ];
+        closeModals();
+        changed();
+        refresh();
+    },
+    deleteMonitor(token) {
+        if (!confirm(`Delete ${data.monitors[token][1]}? Its statistics are deleted when you save.`))
+            return;
+        delete data.monitors[token];
+        removeFromPages(token);
+        changed();
+        refresh();
+    },
+    copyCommand(token) {
+        var monitor = data.monitors[token];
+        var paths = monitor[5].join(' ').trim();
+        // commands saved by the upstream project would install its binaries instead of the ones matching this server
+        var command = !data.copy || data.copy.includes('ltstats.de/') ? AGENT_COMMAND : data.copy;
+        navigator.clipboard.writeText(command.replaceAll('TOKEN', monitor[0]).replaceAll('"ADDITIONAL_PATHS"', `"${paths}"`)
+            .replaceAll('ADDITIONAL_PATHS', paths ? `"${paths}"` : '').replaceAll('DOMAIN', window.location.host).replaceAll('NAME', monitor[1]).trim());
+    },
+    editCheck(id) {
+        editing = id;
+        var c = id ? data.checks[id] : null;
+        $('check-modal').querySelector('h2').textContent = c ? 'Edit check' : 'Add check';
+        $('check-name').value = c ? c[0] : '';
+        $('check-public').checked = c ? c[1] : false;
+        $('check-type').value = c ? c[2] : 'ping';
+        $('check-host').value = c ? c[3] : '';
+        $('check-port').value = c && c[4] ? c[4] : 443;
+        $('check-interval').value = c ? c[5] : 60;
+        $('check-fails').value = c ? c[6] : 3;
+        $('check-modal').classList.remove('hidden');
+    },
+    saveCheck() {
+        var name = $('check-name').value.trim(), host = $('check-host').value.trim(), type = $('check-type').value;
+        var port = parseInt($('check-port').value) || 0;
+        if (!name || !/^[A-Za-z0-9.:_][A-Za-z0-9.:_-]{0,252}$/.test(host) || (type === 'tcp' && (port < 1 || port > 65535))) {
+            alert('A name, a host name or IP address and, for TCP, a port are required');
+            return;
+        }
+        data.checks = data.checks || {};
+        data.checks[editing || newToken()] = [name, $('check-public').checked, type, host, type === 'tcp' ? port : 0,
+            Math.min(86400, Math.max(10, parseInt($('check-interval').value) || 60)), Math.min(100, Math.max(1, parseInt($('check-fails').value) || 3))];
+        closeModals();
+        changed();
+        refresh();
+    },
+    deleteCheck(id) {
+        if (!confirm(`Delete ${data.checks[id][0]}? Its history is deleted when you save.`))
+            return;
+        delete data.checks[id];
+        removeFromPages(id);
+        changed();
+        refresh();
+    },
+    editPage(path) {
+        editing = path;
+        var page = path ? data.pages[path] : null;
+        $('page-modal').querySelector('h2').textContent = page ? 'Edit status page' : 'Add status page';
+        $('page-path').value = !path || path === 'main' ? '' : path;
+        $('page-path').disabled = path === 'main';
+        $('page-name').value = page ? page[0] : '';
+        $('page-public').checked = page ? page[1] : false;
+        checkboxes($('page-monitors'), pageEntries(), page ? page[2] : []);
+        $('page-modal').classList.remove('hidden');
+    },
+    savePage() {
+        var path = editing === 'main' ? 'main' : $('page-path').value.trim();
+        var name = $('page-name').value.trim();
+        if (!name || !/^[A-Za-z0-9_-]+$/.test(path) || ['admin', 'api', 'monitor', 'submit', 'inventory'].includes(path)) {
+            alert('A name and a path (letters, digits, - and _; not a reserved word) are required');
+            return;
+        }
+        if (data.pages[path] && editing !== path && !confirm('This path already exists. Overwrite that status page?'))
+            return;
+        if (editing && editing !== path)
+            delete data.pages[editing];
+        data.pages[path] = [name, $('page-public').checked, checkedValues($('page-monitors'))];
+        closeModals();
+        changed();
+        refresh();
+    },
+    deletePage(path) {
+        if (!confirm('Delete page?'))
+            return;
+        delete data.pages[path];
+        changed();
+        refresh();
+    },
+    alertsFromDefaults() {
+        if (!confirm('Replace the thresholds of all monitors with the defaults?'))
+            return;
+        alertTargets().forEach(([token]) => setAlerts(token, data.notifications.default ? [...data.notifications.default] : false));
+        changed();
+        refreshAlerts();
+    }
+};
+
+var pageEntries = () => Object.entries(data.monitors).map(([token, m]) => [token, m[1]]).concat(Object.entries(data.checks || {}).map(([id, c]) => [id, `${c[0]} (check)`]));
+var removeFromPages = token => Object.values(data.pages).forEach(page => page[2] = page[2].filter(m => m !== token));
+
+document.addEventListener('click', event => {
+    var button = event.target.closest('[data-action]');
+    if (button)
+        actions[button.dataset.action](button.dataset.arg || null);
+    else if (event.target.classList.contains('modal'))
+        closeModals();
+    var tab = event.target.dataset.tab;
+    if (tab) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+        document.querySelectorAll('.content').forEach(c => c.classList.toggle('hidden', c.id !== tab));
+    }
+});
+
+document.addEventListener('change', event => {
+    var input = event.target;
+    if (input.id === 'monitor-custom')
+        $('custom-visibility').classList.toggle('hidden', !input.checked);
+    if (input.closest('.modal'))
+        return;
+    if (input.dataset.token)
+        setAlerts(input.dataset.token, setThreshold(alertsOf(input.dataset.token), input.dataset.threshold, parseThreshold(input)));
+    else if (input.dataset.threshold !== undefined)
+        data.notifications.default = setThreshold(data.notifications.default, input.dataset.threshold, parseThreshold(input));
+    else if (input.dataset.mute)
+        data.muted = input.checked ? [...(data.muted || []), input.dataset.mute] : (data.muted || []).filter(t => t !== input.dataset.mute);
+    else if (input.id === 'notification-every' || input.id === 'notification-sample')
+        data.notifications[input.id.slice('notification-'.length)] = Math.max(1, parseInt(input.value) || 1);
+    else if (input.id === 'copy')
+        data.copy = input.value;
+    else if (input.closest('#global-hide'))
+        data.hide = checkedValues($('global-hide'));
+    else
+        return;
+    changed();
+});
+
+function loadData() {
+    return fetch('/admin/data')
+        .then(response => {
+            if (response.status !== 200)
+                throw new Error();
+            return response.json();
+        })
+        .then(d => {
+            data = d;
+            original = structuredClone(data);
+            $('force').classList.add('hidden');
+            changed();
+            refresh();
+            $('login').classList.add('hidden');
+            $('admin').classList.remove('hidden');
+        })
+        .catch(() => alert('Failed to load data'));
+}
+
+function showError(message) {
+    $('error').textContent = message;
+    $('error').classList.remove('hidden');
+}
+
+$('login-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    try {
+        var response = await fetch('/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hash: await hash($('password').value) }) });
+    } catch (e) {
+        showError('Login failed (the page has to be opened over HTTPS)');
         return;
     }
-    data.notifications.every = every;
-    data.notifications.sample = sample;
-    data.notifications.exec = $('notification-exec').value.split(' ');
-    data.notifications.default = parseGrid('notification-settings-modal');
-    possiblyChanged();
-    closeModals();
-}
-
-function changePassword(password) {
-    if (password === '') {
-        data.hash = original.hash;
-        possiblyChanged();
-    } else {
-        hash(password)
-        .then(hash => {
-            data.hash = hash;
-            possiblyChanged();
-        });
-    }
-}
-
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape')
-        closeModals();
+    if (response.ok) {
+        $('password').value = '';
+        loadData();
+    } else
+        showError(response.status === 429 ? `Too many attempts, try again in ${response.headers.get('Retry-After')} seconds` : 'Invalid password');
 });
 
+document.addEventListener('keydown', e => e.key === 'Escape' && closeModals());
 window.addEventListener('beforeunload', e => {
-    if (!compare(original, data)) {
+    if (data && !same(original, data))
         e.preventDefault();
-        e.returnValue = '';
-    }
 });
 
-window.addEventListener('click', () => {
-    if (event.target.className === 'modal')
-        closeModals();
-});
-
-window.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('input[type=number]').forEach(e => {
-        if (e.min !== undefined || e.max !== undefined)
-            e.addEventListener('change', () => {
-                if (e.value === '')
-                    return;
-                if (parseInt(e.value) > parseInt(e.max))
-                    e.value = e.max;
-                if (parseInt(e.value) < parseInt(e.min))
-                    e.value = e.min;
-            });
-    });
-    checkAuth();
-});
-</script><footer>Powered by <a href="https://ltstats.de">LTstats</a></footer></body></html>
+fetch('/admin/logged_in')
+    .then(response => {
+        if (!response.ok)
+            throw new Error();
+        loadData();
+    })
+    .catch(() => $('login').classList.remove('hidden'));
+</script>
+</body>
+</html>
