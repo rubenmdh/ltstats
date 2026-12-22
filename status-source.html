@@ -31,10 +31,13 @@ td { padding: 5px 10px; border-bottom: 1px solid var(--line); }
 tbody tr:nth-child(2n) { background: var(--alt); }
 tbody tr.offline { background: rgba(244,67,54,.15); }
 td.name { font-weight: 700; }
-.bars td.name { width: 100%; min-width: 14rem; }
+.bars td.name { width: 24rem; min-width: 14rem; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #4caf50; }
 .offline .dot { background: #f44336; }
-.bar { display: flex; height: 4px; margin-top: 3px; border-radius: 2px; overflow: hidden; background: var(--track); }
+.hit { max-width: 22rem; padding: 2px 0; }
+.bar { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--track); }
+.hit:hover .bar { height: 6px; margin: -1px 0; }
+#tip { display: none; position: fixed; z-index: 1; padding: 7px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); box-shadow: 0 3px 10px rgba(0,0,0,.35); font-size: .8rem; line-height: 1.5; white-space: pre; pointer-events: none; }
 .bar span { display: block; height: 100%; }
 .green { color: #4caf50; }
 .orange { color: #ff9800; }
@@ -58,6 +61,7 @@ footer { text-align: center; margin-top: 1rem; color: var(--muted); font-size: .
 <div id="traffic" class="panel">Loading traffic data...</div>
 <div id="list" class="panel"><div class="loading">Loading monitors data...</div></div>
 <div id="checks" class="panel" style="display:none"></div>
+<div id="tip"></div>
 <footer>Powered by <a href="https://ltstats.de">LTstats</a> &middot; <a href="https://github.com/rubenmdh/ltstats">this fork</a></footer>
 <script>
 var page = window.location.pathname.replace(/^\/|\/$/g, '');
@@ -101,24 +105,55 @@ var value = (m, i) => isOffline(m) || m[i] === -1 ? null : m[i];
 var uptimeOf = m => response.uptime[idOf(m)] ? response.uptime[idOf(m)][0] : null;
 var nameCell = m => `<a href="/monitor/${esc(idOf(m))}"><span class="dot"></span>${esc(m[0])}</a>`;
 
-function bar(title, parts) {
-    parts = parts.filter(p => p[1] !== null);
-    if (!parts.length)
-        return '';
-    return `<div class="bar" title="${esc(title + ': ' + parts.map(p => `${p[0]} ${p[3] || percent(p[1])}`).join(', '))}">` +
-        parts.map(p => `<span style="width:${Math.max(0, Math.min(100, p[1]))}%;background:${p[2]}"></span>`).join('') + '</div>';
+// One bar with its hover text; parts are [percentage, color]
+function bar(tip, parts) {
+    return `<div class="hit" data-tip="${esc(tip.join('\n'))}"><div class="bar">` +
+        parts.map(([width, color]) => `<span style="width:${Math.max(0, Math.min(100, width))}%;background:${color}"></span>`).join('') + '</div></div>';
 }
+
+// "52.20% (16.3 GB of 31.2 GB)", without the sizes if they are hidden
+var usage = (m, i) => percent(m[i]) + (value(m, i - 1) === null ? '' : ` (${formatBytes(m[i - 1] * m[i] / 100)} of ${formatBytes(m[i - 1])})`);
 
 function bars(m) {
     if (isOffline(m))
         return '';
-    var rx = value(m, 14), tx = value(m, 15), net = '';
-    if (rx !== null && tx !== null && rx + tx > 0)
-        net = bar('Network', [['in', 100 * rx / (rx + tx), colors.rx, formatSpeed(rx)], ['out', 100 * tx / (rx + tx), colors.tx, formatSpeed(tx)]]);
-    return bar('CPU', [['iowait', value(m, 6), colors.iowait], ['used', value(m, 5), colors.cpu], ['steal', value(m, 7), colors.steal]]) +
-        bar('RAM', [['used', value(m, 9), colors.ram]]) +
-        bar('Swap', [['used', value(m, 11) || null, colors.swap]]) +
-        bar('Disk', [['used', value(m, 13), colors.disk]]) + net;
+    var html = '';
+    var cpu = [['CPU', 5, colors.cpu], ['IOwait', 6, colors.iowait], ['Steal', 7, colors.steal]].filter(([, i]) => value(m, i) !== null);
+    if (cpu.length) {
+        var tip = cpu.map(([name, i]) => `${name}: ${percent(m[i])}`);
+        if (value(m, 3) !== null)
+            tip.push(`Cores: ${m[3]}`);
+        // IOwait is drawn first so that it stays visible next to a busy CPU
+        html += bar(tip, [1, 0, 2].map(n => cpu[n]).filter(Boolean).map(([, i, color]) => [m[i], color]));
+    }
+    for (var [name, i, color] of [['RAM', 9, colors.ram], ['Swap', 11, colors.swap], ['Disk', 13, colors.disk]]) {
+        if (value(m, i) !== null && (name !== 'Swap' || m[i] > 0))
+            html += bar([`${name}: ${usage(m, i)}`], [[m[i], color]]);
+    }
+    var rx = value(m, 14), tx = value(m, 15);
+    if (rx !== null && tx !== null) {
+        var total = rx + tx || 1;
+        html += bar([`Net in: ${formatSpeed(rx)}`, `Net out: ${formatSpeed(tx)}`], [[100 * rx / total, colors.rx], [100 * tx / total, colors.tx]]);
+    }
+    return html;
+}
+
+function showTip(event) {
+    var target = event.target.closest('[data-tip]'), tip = $('tip');
+    if (!target) {
+        tip.style.display = 'none';
+        return;
+    }
+    tip.textContent = target.dataset.tip;
+    tip.style.display = 'block';
+    // next to the pointer, but always inside the window
+    var x = event.clientX + 14, y = event.clientY + 14;
+    if (x + tip.offsetWidth > window.innerWidth - 8)
+        x = event.clientX - tip.offsetWidth - 14;
+    if (y + tip.offsetHeight > window.innerHeight - 8)
+        y = event.clientY - tip.offsetHeight - 14;
+    tip.style.left = Math.max(8, x) + 'px';
+    tip.style.top = Math.max(8, y) + 'px';
 }
 
 var barColumns = [
@@ -194,6 +229,7 @@ function render() {
     if (view === 'bars')
         html += '<div class="legend">' + [['CPU', 'cpu'], ['IOwait', 'iowait'], ['Steal', 'steal'], ['RAM', 'ram'], ['Swap', 'swap'], ['Disk', 'disk'], ['Net in', 'rx'], ['Net out', 'tx']].map(([n, c]) => `<span><i style="background:${colors[c]}"></i>${n}</span>`).join('') + '</div>';
     $('list').innerHTML = html;
+    $('tip').style.display = 'none';
 }
 
 function update(data) {
@@ -243,6 +279,8 @@ $('list').addEventListener('click', event => {
     sort[view] = [column, sort[view][0] === column ? -sort[view][1] : 1];
     render();
 });
+$('list').addEventListener('mousemove', showTip);
+$('list').addEventListener('mouseleave', () => $('tip').style.display = 'none');
 $('filter').addEventListener('input', () => { render(); renderChecks(); });
 $('refresh').addEventListener('click', fetchData);
 document.addEventListener('visibilitychange', () => document.visibilityState !== 'hidden' && fetchData());
